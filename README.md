@@ -11,8 +11,6 @@ main { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px; }
 video { height: 248px; aspect-ratio: auto; flex-grow: 1; object-fit: cover; }
 ```
 
-[Video](docs/media/orbit/reflow.mp4) · [Source](docs/media/orbit/reflow.py) · [Quick start](#quick-start) · [Syntax](#supported-syntax) · [Install](#installation)
-
 ## Examples
 
 <details>
