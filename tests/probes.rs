@@ -23,19 +23,13 @@ fn render(
     anamorphic: bool,
 ) -> Vec<u8> {
     let scene = graph == SCENE;
-    let default = if scene && cfg!(windows) {
-        PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default())
-            .join("liblayout/tools/ffmpeg-2026-12-24-git-2e805fa820-full_build/bin/ffmpeg.exe")
+    let exe = if scene {
+        process::scene_ffmpeg("ffmpeg")
     } else {
-        "ffmpeg".into()
+        env::var_os("LAYOUT_REFERENCE")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| "ffmpeg".into())
     };
-    let exe = env::var_os(if scene {
-        "LAYOUT_FFMPEG"
-    } else {
-        "LAYOUT_REFERENCE"
-    })
-    .map(PathBuf::from)
-    .unwrap_or(default);
     let mut cmd = Command::new(exe.canonicalize().unwrap_or(exe));
     if scene || graph.contains("libplacebo=") {
         vulkan::configure(&mut cmd);

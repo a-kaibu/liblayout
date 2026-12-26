@@ -25,8 +25,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use style::{Label, Resolved};
 use taffy::prelude::*;
-use time_math::Time;
-use timing::track;
+use timing::{Step, track};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Canvas {
@@ -72,10 +71,53 @@ pub struct Output {
     pub assets: Vec<Asset>,
     pub layout_passes: usize,
 }
+// Only geometry and opacity vary between layout passes.
+struct Sample {
+    rect: [u32; 4],
+    opacity: f32,
+}
+
+impl Sample {
+    fn size(&self) -> (u32, u32) {
+        let [l, t, r, b] = self.rect;
+        (r - l, b - t)
+    }
+}
+
 struct Layer<'a> {
     node: &'a Node,
-    rect: [u32; 4],
-    properties: Resolved,
+    fit: &'static str,
+    z: i32,
+    label: Option<Label>,
+    samples: Vec<Sample>,
+}
+
+impl Layer<'_> {
+    fn scene_input(&self, canvas: Canvas, steps: &[Step]) -> Value {
+        let mut rect = json!({});
+        let axes = [
+            ("x0", canvas.width),
+            ("y0", canvas.height),
+            ("x1", canvas.width),
+            ("y1", canvas.height),
+        ];
+        for (i, (key, side)) in axes.into_iter().enumerate() {
+            let edges = self
+                .samples
+                .iter()
+                .map(|sample| Value::String(format!("{}/{side}", sample.rect[i])));
+            rect[key] = track(steps, edges);
+        }
+        let mut input = json!({"fit":self.fit,"dst_rect":rect});
+        if self.z != 0 {
+            input["z_index"] = json!(self.z);
+        }
+        if self.samples.iter().any(|s| s.opacity != 1.) {
+            let transparency = self.samples.iter().map(|s| json!(1. - s.opacity));
+            input["params"] = json!({"transparency": track(steps, transparency)});
+        }
+        input
+    }
 }
 
 impl Compiler {
@@ -104,78 +146,30 @@ impl Compiler {
             );
         }
         let steps = self.doc.steps(self.canvas.fps)?;
-        limits::work(&self.doc.root, steps.len())?;
-        let mut painter = (self.inputs().len() > self.video_count()).then(Painter::new);
-        let mut frames = Vec::new();
+        self.doc.work.check(steps.len())?;
+        let mut painter = None;
+        let mut tracks = BTreeMap::new();
         for step in &steps {
-            frames.push(self.layout(step.progress, metadata, &mut painter)?);
+            self.layout(step.progress, metadata, &mut painter, &mut tracks)?;
         }
         let mut layers = Vec::new();
         let mut assets = Vec::new();
         let mut total_pixels = 0;
         let mut starts_now = false;
         for name in self.inputs() {
-            let layer = &frames[0][name];
-            let props = &layer.properties;
-            let mut rect = json!({});
-            for (index, k) in ["x0", "y0", "x1", "y1"].iter().enumerate() {
-                let side = if index % 2 == 0 {
-                    self.canvas.width
-                } else {
-                    self.canvas.height
-                };
-                rect[k] = track(
-                    &steps,
-                    frames
-                        .iter()
-                        .map(|f| json!(format!("{}/{side}", f[name].rect[index])))
-                        .collect(),
+            let layer = &tracks[name.as_str()];
+            let mut input = layer.scene_input(self.canvas, &steps);
+            starts_now |= layer.node.write_times(name, self.canvas.fps, &mut input)?;
+            if let Some(label) = &layer.label {
+                let (width, height) = layer.samples[0].size();
+                ensure!(
+                    layer.samples.iter().all(|s| s.size() == (width, height)),
+                    "{name}: resizing text during animation requires reflow"
                 );
-            }
-            let mut input = json!({"fit":props.fit,"dst_rect":rect});
-            if props.z != 0 {
-                input["z_index"] = json!(props.z);
-            }
-            if frames.iter().any(|f| f[name].properties.opacity != 1.) {
-                input["params"] = json!({"transparency":track(&steps,frames.iter().map(|f|json!(1.-f[name].properties.opacity)).collect())});
-            }
-            let n = layer.node;
-            let parse = |v: &str| {
-                Time::parse(v, self.canvas.fps).with_context(|| format!("{name}: invalid time {v}"))
-            };
-            let start = n
-                .start
-                .as_deref()
-                .map(parse)
-                .transpose()?
-                .unwrap_or(Time(0, 1));
-            starts_now |= n.text.is_none() && start.0 == 0;
-            if n.start.is_some() {
-                input["start_pts"] = start.as_json();
-            }
-            if let Some(stop) = &n.stop {
-                let end = parse(stop)?;
-                ensure!(start.before(end), "{name}: stop must be later than start");
-                input["stop_pts"] = end.as_json();
-            }
-            if let Some(seek) = &n.seek {
-                input["seek_pts"] = parse(seek)?.as_json();
-            }
-            if let Some(label) = &props.label {
-                let [x, y, r, b] = layer.rect;
-                let (width, height) = (r - x, b - y);
-                for f in &frames {
-                    let [l, t, r, b] = f[name].rect;
-                    ensure!(
-                        width == r - l && height == b - t,
-                        "{name}: resizing text during animation requires reflow"
-                    );
-                }
                 total_pixels = bounds::add_text_pixels(total_pixels, width, height)
                     .context("text assets exceed 8 megapixels")?;
                 let rgba = painter
-                    .as_mut()
-                    .unwrap()
+                    .get_or_insert_with(Painter::new)
                     .draw(label, width, height)
                     .with_context(|| format!("text {name}"))?;
                 assets.push(Asset {
@@ -194,58 +188,23 @@ impl Compiler {
         })
     }
 
-    fn layout(
-        &self,
+    fn layout<'a>(
+        &'a self,
         k: u32,
         meta: &BTreeMap<String, Source>,
         painter: &mut Option<Painter>,
-    ) -> Result<BTreeMap<String, Layer<'_>>> {
-        struct Tree<'a> {
-            t: TaffyTree<Label>,
-            nodes: Vec<(NodeId, (&'a Node, Resolved))>,
-        }
-        impl<'a> Tree<'a> {
-            fn add(
-                &mut self,
-                c: &'a Compiler,
-                node: &'a Node,
-                k: u32,
-                meta: &BTreeMap<String, Source>,
-                root: bool,
-            ) -> Result<NodeId> {
-                let props = c.doc.properties(node, k)?;
-                let source = node.input.as_ref().and_then(|name| meta.get(name));
-                let mut r = Resolved::parse(node, &props, source)?;
-                if root {
-                    r.style.size = Size {
-                        width: length(c.canvas.width as f32),
-                        height: length(c.canvas.height as f32),
-                    };
-                }
-                let id = if let Some(label) = &r.label {
-                    self.t
-                        .new_leaf_with_context(r.style.clone(), label.clone())?
-                } else {
-                    let children = node
-                        .children
-                        .iter()
-                        .map(|n| self.add(c, n, k, meta, false))
-                        .collect::<Result<Vec<_>>>()?;
-                    self.t.new_with_children(r.style.clone(), &children)?
-                };
-                if node.input.is_some() {
-                    self.nodes.push((id, (node, r)));
-                }
-                Ok(id)
-            }
-        }
+        tracks: &mut BTreeMap<&'a str, Layer<'a>>,
+    ) -> Result<()> {
         let mut tree = Tree {
-            t: TaffyTree::new(),
+            doc: &self.doc,
+            meta,
+            progress: k,
+            taffy: TaffyTree::new(),
             nodes: Vec::new(),
         };
-        tree.t.disable_rounding();
-        let root = tree.add(self, &self.doc.root, k, meta, true)?;
-        tree.t.compute_layout_with_measure(
+        tree.taffy.disable_rounding();
+        let root = tree.add(&self.doc.root, Some(self.canvas))?;
+        tree.taffy.compute_layout_with_measure(
             root,
             Size::MAX_CONTENT,
             |input, _, context, style| {
@@ -253,24 +212,24 @@ impl Compiler {
                     input,
                     style,
                     |_, _| 0.,
-                    |known, space| match (context.as_deref(), painter.as_mut()) {
-                        (Some(label), Some(p)) => p.measure(label, known, space),
-                        _ => Size::ZERO,
+                    |known, space| match context.as_deref() {
+                        Some(label) => painter
+                            .get_or_insert_with(Painter::new)
+                            .measure(label, known, space),
+                        None => Size::ZERO,
                     },
                 )
             },
         )?;
-        let mut result = BTreeMap::new();
-        for (id, (node, props)) in tree.nodes {
-            let name = node.input.as_ref().unwrap();
-            let size = tree.t.layout(id)?.size;
+        for (id, name, node, props) in tree.nodes {
+            let size = tree.taffy.layout(id)?.size;
             let [mut x, mut y] = props.offset;
             let mut ancestor = Some(id);
             while let Some(a) = ancestor {
-                let loc = tree.t.layout(a)?.location;
+                let loc = tree.taffy.layout(a)?.location;
                 x += loc.x;
                 y += loc.y;
-                ancestor = tree.t.parent(a);
+                ancestor = tree.taffy.parent(a);
             }
             let [l, r] = [x, x + size.width].map(|v| bounds::round_edge(v, self.canvas.width));
             let [t, b] = [y, y + size.height].map(|v| bounds::round_edge(v, self.canvas.height));
@@ -279,15 +238,54 @@ impl Compiler {
                     "{} input {name} at {k}%: empty or out-of-canvas rectangle ({l},{t})..({r},{b})",
                     node.location
                 ))?;
-            result.insert(
-                name.clone(),
-                Layer {
-                    node,
-                    rect,
-                    properties: props,
-                },
-            );
+            let layer = tracks.entry(name).or_insert_with(|| Layer {
+                node,
+                fit: props.fit,
+                z: props.z,
+                label: props.label,
+                samples: Vec::new(),
+            });
+            layer.samples.push(Sample {
+                rect,
+                opacity: props.opacity,
+            });
         }
-        Ok(result)
+        Ok(())
+    }
+}
+
+struct Tree<'a, 'm> {
+    doc: &'a Document,
+    meta: &'m BTreeMap<String, Source>,
+    progress: u32,
+    taffy: TaffyTree<Label>,
+    nodes: Vec<(NodeId, &'a str, &'a Node, Resolved)>,
+}
+impl<'a> Tree<'a, '_> {
+    fn add(&mut self, node: &'a Node, canvas: Option<Canvas>) -> Result<NodeId> {
+        let props = self.doc.properties(node, self.progress)?;
+        let source = node.input.as_ref().and_then(|name| self.meta.get(name));
+        let mut r = Resolved::parse(node, &props, source)?;
+        if let Some(canvas) = canvas {
+            r.style.size = Size {
+                width: length(canvas.width as f32),
+                height: length(canvas.height as f32),
+            };
+        }
+        let style = std::mem::take(&mut r.style);
+        let id = if let Some(label) = &r.label {
+            self.taffy.new_leaf_with_context(style, label.clone())?
+        } else {
+            let children = node
+                .children
+                .iter()
+                .map(|n| self.add(n, None))
+                .collect::<Result<Vec<_>>>()?;
+            self.taffy.new_with_children(style, &children)?
+        };
+        if let Some(name) = &node.input {
+            self.nodes.push((id, name, node, r));
+        }
+        Ok(id)
     }
 }

@@ -1,10 +1,13 @@
 use crate::{Canvas, limits};
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
-use std::collections::{BTreeMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashSet},
+    rc::Rc,
+};
 
 pub type Props = BTreeMap<String, String>;
-pub type Keys = Vec<(u32, Props)>;
+pub type Keys = BTreeMap<u32, Props>;
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, default)]
@@ -25,6 +28,7 @@ pub struct Document {
     pub keys: BTreeMap<String, Keys>,
     pub inputs: Vec<String>,
     pub videos: usize,
+    pub work: limits::Work,
 }
 
 impl Document {
@@ -64,62 +68,70 @@ impl Document {
                     root = Some(node);
                 }
             }
+            // Stable order preserves the last declaration within each specificity.
+            sheet.rules.sort_by_key(|rule| rule.kind);
             sheet.element(root.context("missing root")?, 0, &mut 0)?
         };
-        let mut names = HashSet::new();
-        let mut video = Vec::new();
-        let mut text = Vec::new();
-        root.validate("root", 0, &mut names, &mut video, &mut text, &mut 0)?;
-        let videos = video.len();
+        let mut validation = Validation::default();
+        root.validate("root", 0, &mut validation)?;
+        let mut inputs = validation.inputs;
+        let videos = inputs.len();
         ensure!(videos > 0, "scene needs at least one video");
-        video.extend(text);
+        inputs.extend(validation.text);
         ensure!(
-            video.len() <= limits::LAYERS,
+            inputs.len() <= limits::LAYERS,
             "maximum {} layers",
             limits::LAYERS
         );
         Ok(Self {
             root,
             keys: sheet.keys,
-            inputs: video,
+            inputs,
             videos,
+            work: validation.work,
         })
     }
 }
 
+#[derive(Default)]
+struct Validation {
+    names: HashSet<String>,
+    inputs: Vec<String>,
+    text: Vec<String>,
+    work: limits::Work,
+}
+
+fn identifier(s: &str) -> bool {
+    !s.is_empty()
+        && s.bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
+}
+
 impl Node {
-    fn validate(
-        &mut self,
-        path: &str,
-        depth: usize,
-        names: &mut HashSet<String>,
-        video: &mut Vec<String>,
-        text: &mut Vec<String>,
-        count: &mut usize,
-    ) -> Result<()> {
-        *count += 1;
-        ensure!(
-            depth < limits::DEPTH && *count <= 256,
-            "scene exceeds 12 levels or 256 nodes"
-        );
+    fn validate(&mut self, path: &str, depth: usize, state: &mut Validation) -> Result<()> {
         if self.location.is_empty() {
             self.location = path.to_owned();
         }
         let loc = &self.location;
-        limits::props(&self.style).with_context(|| loc.clone())?;
+        state
+            .work
+            .record(self, depth)
+            .with_context(|| loc.clone())?;
         for time in [&self.start, &self.stop, &self.seek].into_iter().flatten() {
-            ensure!(time.len() <= 32, "{loc}: invalid timestamp length");
+            ensure!(
+                time.len() <= limits::TIME_BYTES,
+                "{loc}: invalid timestamp length"
+            );
         }
         if let Some(name) = &self.input {
             ensure!(
-                !name.is_empty()
-                    && name.len() <= 64
-                    && name
-                        .bytes()
-                        .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c)),
+                name.len() <= 64 && identifier(name),
                 "{loc}: invalid input name"
             );
-            ensure!(names.insert(name.clone()), "{loc}: duplicate input {name}");
+            ensure!(
+                state.names.insert(name.clone()),
+                "{loc}: duplicate input {name}"
+            );
             ensure!(
                 self.children.is_empty(),
                 "{loc}: a layer cannot have children"
@@ -130,9 +142,9 @@ impl Node {
                     "{loc}: expected 1..4096 bytes of text"
                 );
                 ensure!(self.seek.is_none(), "{loc}: seek requires video");
-                text.push(name.clone());
+                state.text.push(name.clone());
             } else {
-                video.push(name.clone());
+                state.inputs.push(name.clone());
             }
         } else {
             ensure!(
@@ -145,14 +157,7 @@ impl Node {
             );
         }
         for (i, n) in self.children.iter_mut().enumerate() {
-            n.validate(
-                &format!("{path}.children[{i}]"),
-                depth + 1,
-                names,
-                video,
-                text,
-                count,
-            )?;
+            n.validate(&format!("{path}.children[{i}]"), depth + 1, state)?;
         }
         Ok(())
     }
@@ -169,7 +174,7 @@ fn strip_comments(mut s: &str) -> Result<String> {
     Ok(out)
 }
 
-fn declarations(s: &str) -> Result<Props> {
+fn declarations(s: &str) -> Result<(Props, usize)> {
     let mut props = Props::new();
     for item in s.split(';').map(str::trim).filter(|x| !x.is_empty()) {
         let (key, value) = item
@@ -180,13 +185,15 @@ fn declarations(s: &str) -> Result<Props> {
             "invalid value for {key}"
         );
         ensure!(
-            props.len() < 48 && key.len() <= 64 && value.len() <= 2048,
+            props.len() < limits::DECLARATIONS
+                && key.len() <= limits::KEY_BYTES
+                && value.len() <= limits::VALUE_BYTES,
             "declaration limit"
         );
         props.insert(key.trim().to_ascii_lowercase(), value.trim().to_string());
     }
-    limits::props(&props)?;
-    Ok(props)
+    let cost = limits::props(&props)?;
+    Ok((props, cost))
 }
 
 fn blocks(mut s: &str) -> Result<Vec<(&str, &str)>> {
@@ -212,10 +219,25 @@ fn blocks(mut s: &str) -> Result<Vec<(&str, &str)>> {
     Ok(out)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Specificity {
+    Universal,
+    Tag,
+    Class,
+    Id,
+}
+
+struct Rule {
+    kind: Specificity,
+    ident: String,
+    props: Rc<Props>,
+    cost: usize,
+}
+
 #[derive(Default)]
 struct Sheet {
     expanded: usize,
-    rules: Vec<(String, Props)>,
+    rules: Vec<Rule>,
     keys: BTreeMap<String, Keys>,
 }
 
@@ -245,14 +267,14 @@ impl Sheet {
                             .parse()?,
                     };
                     ensure!(pct <= 100, "keyframe percentage out of range");
-                    keys.push((pct, declarations(decls)?));
+                    ensure!(keys.len() < 64, "{head}: too many keyframes");
+                    ensure!(
+                        keys.insert(pct, declarations(decls)?.0).is_none(),
+                        "{head}: duplicate keyframe at {pct}%"
+                    );
                 }
-                keys.sort_by_key(|k| k.0);
                 ensure!(
-                    (2..=64).contains(&keys.len())
-                        && keys[0].0 == 0
-                        && keys.last().unwrap().0 == 100
-                        && keys.windows(2).all(|p| p[0].0 < p[1].0),
+                    keys.contains_key(&0) && keys.contains_key(&100),
                     "{head}: need unique keyframes from 0% to 100%"
                 );
                 ensure!(
@@ -260,16 +282,21 @@ impl Sheet {
                     "duplicate {head}"
                 );
             } else {
-                let props = declarations(body).with_context(|| head.to_owned())?;
-                let cost = limits::props(&props)?;
+                let (props, cost) = declarations(body).with_context(|| head.to_owned())?;
+                let props = Rc::new(props);
                 for selector in head.split(',').map(str::trim) {
-                    let ident = selector.strip_prefix(['#', '.']).unwrap_or(selector);
+                    use Specificity::*;
+                    let (kind, ident) = if selector == "*" {
+                        (Universal, selector)
+                    } else if let Some(class) = selector.strip_prefix('.') {
+                        (Class, class)
+                    } else if let Some(id) = selector.strip_prefix('#') {
+                        (Id, id)
+                    } else {
+                        (Tag, selector)
+                    };
                     ensure!(
-                        selector == "*"
-                            || (!ident.is_empty()
-                                && ident
-                                    .bytes()
-                                    .all(|ch| ch.is_ascii_alphanumeric() || b"_-".contains(&ch))),
+                        kind == Universal || identifier(ident),
                         "unsupported selector {selector:?}"
                     );
                     ensure!(self.rules.len() < 512, "too many selectors");
@@ -278,7 +305,12 @@ impl Sheet {
                         self.expanded <= limits::DOC_BYTES && selector.len() <= 65,
                         "selector expansion limit"
                     );
-                    self.rules.push((selector.into(), props.clone()));
+                    self.rules.push(Rule {
+                        kind,
+                        ident: ident.into(),
+                        props: props.clone(),
+                        cost,
+                    });
                 }
             }
         }
@@ -287,10 +319,8 @@ impl Sheet {
 
     fn element(&self, n: roxmltree::Node, depth: usize, budget: &mut usize) -> Result<Node> {
         *budget += 1;
-        ensure!(
-            depth < limits::DEPTH && *budget <= 256,
-            "too many nested elements"
-        );
+        // Bound recursion while constructing the tree, before common validation.
+        limits::check_tree(depth, *budget)?;
         let tag = n.tag_name().name();
         ensure!(
             tag.len() <= 32 && n.tag_name().namespace().is_none(),
@@ -319,29 +349,23 @@ impl Sheet {
         }
         let mut style = Props::new();
         let attr = |key: &str| n.attribute(key).map(str::to_string);
-        let classes = attr("class").unwrap_or_default();
+        let classes = n.attribute("class").unwrap_or_default();
         let mut work = 0;
-        for priority in 0..4 {
-            for (selector, props) in &self.rules {
-                let matches = match priority {
-                    0 => selector == "*",
-                    1 => selector == tag,
-                    2 => selector
-                        .strip_prefix('.')
-                        .is_some_and(|s| classes.split_whitespace().any(|x| x == s)),
-                    _ => selector
-                        .strip_prefix('#')
-                        .is_some_and(|s| n.attribute("id") == Some(s)),
-                };
-                if matches {
-                    work += limits::props(props)?;
-                    ensure!(work <= 16384, "{location}: too many matching rules");
-                    style.extend(props.clone());
-                }
+        for rule in &self.rules {
+            let matches = match rule.kind {
+                Specificity::Universal => true,
+                Specificity::Class => classes.split_whitespace().any(|s| s == rule.ident),
+                Specificity::Id => n.attribute("id") == Some(&rule.ident),
+                Specificity::Tag => rule.ident == tag,
+            };
+            if matches {
+                work += rule.cost;
+                ensure!(work <= 16384, "{location}: too many matching rules");
+                style.extend(rule.props.as_ref().clone());
             }
         }
-        if let Some(inline) = attr("style") {
-            style.extend(declarations(&inline).with_context(|| location.clone())?);
+        if let Some(inline) = n.attribute("style") {
+            style.extend(declarations(inline).with_context(|| location.clone())?.0);
         }
         let mut children = Vec::new();
         let mut content = String::new();

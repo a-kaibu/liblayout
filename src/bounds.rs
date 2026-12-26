@@ -1,5 +1,5 @@
 //! Validation at the boundary between floating-point layout and pixel coordinates.
-const MAX_SIDE: u32 = 16_384;
+use crate::abi::MAX_SIDE;
 
 pub fn valid_canvas(width: u32, height: u32) -> bool {
     (1..=MAX_SIDE).contains(&width)

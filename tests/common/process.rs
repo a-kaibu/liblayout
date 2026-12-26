@@ -1,10 +1,24 @@
 use std::{
+    env,
     io::{Read, Seek},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     time::Duration,
 };
 use wait_timeout::ChildExt;
+
+pub fn scene_ffmpeg(default: &str) -> PathBuf {
+    if let Some(path) = env::var_os("LAYOUT_FFMPEG") {
+        return path.into();
+    }
+    if cfg!(windows) {
+        PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default())
+            .join("liblayout/tools/ffmpeg-2026-12-24-git-2e805fa820-full_build/bin/ffmpeg.exe")
+    } else {
+        default.into()
+    }
+}
+
 pub fn run(dir: &Path, cmd: &mut Command, fail: bool) -> Vec<u8> {
     // Redirect both streams to files so a full pipe cannot stall the timeout.
     let mut out = tempfile::tempfile().unwrap();

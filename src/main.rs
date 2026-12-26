@@ -74,18 +74,14 @@ fn main() -> Result<()> {
         let (width, height) = size(dims)?;
         ensure!(width > 0 && height > 0, "invalid video dimensions");
         let (sar_num, sar_den) = rate(sar)?;
+        let source = Source {
+            width,
+            height,
+            sar_num,
+            sar_den,
+        };
         ensure!(
-            metadata
-                .insert(
-                    name.to_owned(),
-                    Source {
-                        width,
-                        height,
-                        sar_num,
-                        sar_den
-                    }
-                )
-                .is_none(),
+            metadata.insert(name.to_owned(), source).is_none(),
             "duplicate metadata for {name}"
         );
     }

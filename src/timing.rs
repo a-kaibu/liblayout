@@ -1,12 +1,13 @@
-use crate::document::{Document, Node, Props};
+use crate::document::{Document, Keys, Node, Props};
 use crate::time_math::{Time, UnitError, decimal_scale};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
+use std::{borrow::Cow, str::SplitWhitespace};
 
 impl Time {
     pub fn parse(raw: &str, fps: (u32, u32)) -> Result<Self> {
         ensure!(
-            raw.len() <= 32
+            raw.len() <= crate::limits::TIME_BYTES
                 && raw
                     .bytes()
                     .all(|b| b.is_ascii_digit() || b"fsm./".contains(&b)),
@@ -59,10 +60,7 @@ fn easing(s: &str) -> Result<Value> {
                 .map(|n| n.trim().parse::<f64>())
                 .collect::<Result<Vec<_>, _>>()?;
             ensure!(
-                p.len() == 4
-                    && p.iter().all(|n| (0.0..=1.0).contains(n))
-                    && (0.0..=1.0).contains(&p[0])
-                    && (0.0..=1.0).contains(&p[2]),
+                p.len() == 4 && p.iter().all(|n| (0.0..=1.0).contains(n)),
                 "invalid cubic-bezier"
             );
             Ok(json!(p))
@@ -70,111 +68,156 @@ fn easing(s: &str) -> Result<Value> {
     }
 }
 
+impl Node {
+    // Write the source timestamps and report whether this video starts at zero.
+    pub fn write_times(&self, name: &str, fps: (u32, u32), input: &mut Value) -> Result<bool> {
+        let parse =
+            |v: &str| Time::parse(v, fps).with_context(|| format!("{name}: invalid time {v}"));
+        let start = if let Some(raw) = &self.start {
+            let time = parse(raw)?;
+            input["start_pts"] = time.as_json();
+            time
+        } else {
+            Time(0, 1)
+        };
+        if let Some(stop) = &self.stop {
+            let end = parse(stop)?;
+            ensure!(start.before(end), "{name}: stop must be later than start");
+            input["stop_pts"] = end.as_json();
+        }
+        if let Some(seek) = &self.seek {
+            input["seek_pts"] = parse(seek)?.as_json();
+        }
+        Ok(self.text.is_none() && start.0 == 0)
+    }
+}
+
+struct Clock {
+    offsets: Vec<u32>,
+    duration: Time,
+    easing: Value,
+}
+
+impl Clock {
+    fn parse(keys: &Keys, mut tokens: SplitWhitespace<'_>, fps: (u32, u32)) -> Result<Self> {
+        let duration = Time::parse(tokens.next().context("animation duration missing")?, fps)?;
+        ensure!(duration.0 > 0, "expected positive duration");
+        let rest = tokens.collect::<String>();
+        let easing = easing(if rest.is_empty() { "ease" } else { &rest })?;
+        for k in keys.values().flat_map(Props::keys) {
+            ensure!(
+                matches!(
+                    k.as_str(),
+                    "grid-template-columns"
+                        | "grid-template-rows"
+                        | "gap"
+                        | "padding"
+                        | "width"
+                        | "height"
+                        | "flex-grow"
+                        | "transform"
+                        | "opacity"
+                        | "left"
+                        | "top"
+                ),
+                "unsupported animated property {k}"
+            );
+        }
+        Ok(Self {
+            offsets: keys.keys().copied().collect(),
+            duration,
+            easing,
+        })
+    }
+
+    fn matches(&self, other: &Self) -> bool {
+        self.offsets == other.offsets
+            && self.easing == other.easing
+            && !self.duration.before(other.duration)
+            && !other.duration.before(self.duration)
+    }
+}
+
 // Rectangles of siblings depend on one another. Recompute the full tree at
 // shared stops, then let the compositor interpolate the resulting edges.
 impl Document {
-    pub fn steps(&self, fps: (u32, u32)) -> Result<Vec<Step>> {
-        fn visit(
-            doc: &Document,
-            n: &Node,
-            clock: &mut Option<(Vec<u32>, Time, Value)>,
-            fps: (u32, u32),
-        ) -> Result<()> {
-            if let Some(anim) = n.style.get("animation") {
-                let mut tokens = anim.split_whitespace();
-                let name = tokens.next().context("missing animation name")?;
-                let keys = doc
-                    .keys
-                    .get(name)
-                    .with_context(|| format!("{}: unknown animation {name}", n.location))?;
-                let duration =
-                    Time::parse(tokens.next().context("animation duration missing")?, fps)?;
-                ensure!(duration.0 > 0, "expected positive duration");
-                let rest = tokens.collect::<String>();
-                let curve = easing(if rest.is_empty() { "ease" } else { &rest })?;
-                let offsets = keys.iter().map(|k| k.0).collect::<Vec<_>>();
-                for (_, props) in keys {
-                    for k in props.keys() {
-                        ensure!(
-                            matches!(
-                                k.as_str(),
-                                "grid-template-columns"
-                                    | "grid-template-rows"
-                                    | "gap"
-                                    | "padding"
-                                    | "width"
-                                    | "height"
-                                    | "flex-grow"
-                                    | "transform"
-                                    | "opacity"
-                                    | "left"
-                                    | "top"
-                            ),
-                            "{}: unsupported animated property {k}",
-                            n.location
-                        );
-                    }
-                }
-                if let Some((os, d, e)) = clock {
-                    ensure!(
-                        os == &offsets
-                            && !d.before(duration)
-                            && !duration.before(*d)
-                            && *e == curve,
-                        "{}: animations must share duration, easing and keyframe offsets",
-                        n.location
-                    );
-                } else {
-                    *clock = Some((offsets, duration, curve));
-                }
+    fn animation<'a>(&self, raw: &'a str) -> Result<(&Keys, SplitWhitespace<'a>)> {
+        let mut tokens = raw.split_whitespace();
+        let name = tokens.next().context("missing animation name")?;
+        let keys = self
+            .keys
+            .get(name)
+            .with_context(|| format!("unknown animation {name}"))?;
+        Ok((keys, tokens))
+    }
+
+    fn visit_clock(&self, n: &Node, fps: (u32, u32), clock: &mut Option<Clock>) -> Result<()> {
+        if let Some(raw) = n.style.get("animation") {
+            let next = self
+                .animation(raw)
+                .and_then(|(keys, tokens)| Clock::parse(keys, tokens, fps))
+                .with_context(|| n.location.clone())?;
+            if let Some(first) = clock {
+                ensure!(
+                    first.matches(&next),
+                    "{}: animations must share duration, easing and keyframe offsets",
+                    n.location
+                );
+            } else {
+                *clock = Some(next);
             }
-            for child in &n.children {
-                visit(doc, child, clock, fps)?;
-            }
-            Ok(())
         }
+        for child in &n.children {
+            self.visit_clock(child, fps, clock)?;
+        }
+        Ok(())
+    }
+
+    pub fn steps(&self, fps: (u32, u32)) -> Result<Vec<Step>> {
         let mut clock = None;
-        visit(self, &self.root, &mut clock, fps)?;
-        let Some((offsets, d, curve)) = clock else {
+        self.visit_clock(&self.root, fps, &mut clock)?;
+        let Some(clock) = clock else {
             return Ok(vec![Step {
                 progress: 0,
                 pts: json!(0),
                 easing: Value::Null,
             }]);
         };
-        offsets
+        clock
+            .offsets
             .into_iter()
-            .map(|pct| {
+            .map(|progress| {
                 Ok(Step {
-                    progress: pct,
-                    pts: d
-                        .at_percent(pct)
+                    progress,
+                    pts: clock
+                        .duration
+                        .at_percent(progress)
                         .context("invalid keyframe time")?
                         .as_json(),
-                    easing: curve.clone(),
+                    easing: clock.easing.clone(),
                 })
             })
             .collect()
     }
 
-    pub fn properties(&self, n: &Node, k: u32) -> Result<Props> {
+    pub fn properties<'a>(&self, n: &'a Node, k: u32) -> Result<Cow<'a, Props>> {
+        let Some(raw) = n.style.get("animation") else {
+            return Ok(Cow::Borrowed(&n.style));
+        };
+        let (keys, _) = self.animation(raw)?;
         let mut props = n.style.clone();
-        if let Some(anim) = props.remove("animation") {
-            let Some((_, values)) = self.keys[anim.split_whitespace().next().unwrap()]
-                .iter()
-                .find(|v| v.0 == k)
-            else {
-                bail!("keyframe not found")
-            };
-            props.extend(values.clone());
-        }
-        Ok(props)
+        props.remove("animation");
+        props.extend(keys.get(&k).context("keyframe not found")?.clone());
+        Ok(Cow::Owned(props))
     }
 }
 
-pub fn track(steps: &[Step], values: Vec<Value>) -> Value {
-    if values.iter().all(|v| v == &values[0]) {
-        return values[0].clone();
+pub fn track(steps: &[Step], values: impl Iterator<Item = Value>) -> Value {
+    let values: Vec<_> = values.collect();
+    if let [first, rest @ ..] = values.as_slice()
+        && rest.iter().all(|v| v == first)
+    {
+        return first.clone();
     }
     Value::Array(
         values

@@ -195,3 +195,17 @@ fn valid_grid_invariants_across_sizes() {
         }
     }
 }
+
+#[test]
+fn matching_rules_and_text_are_charged_before_layout() {
+    // Repeated selectors still consume the expansion budget when they share declarations.
+    let selectors = vec!["*"; 256].join(",");
+    let doc = format!("<style>{selectors}{{width:1px}}</style><video input='v'/>");
+    let error = Compiler::parse(&doc, canvas()).err().unwrap();
+    assert!(error.to_string().contains("too many matching rules"));
+    let text = "x".repeat(4096);
+    let doc = format!("<main><video input='v'/><p>{text}</p><p>{text}</p><p>x</p></main>");
+    let compiler = Compiler::parse(&doc, canvas()).unwrap();
+    let error = compiler.compile(&BTreeMap::new()).err().unwrap();
+    assert!(error.to_string().contains("text work limit"));
+}

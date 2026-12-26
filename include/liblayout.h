@@ -10,6 +10,7 @@ extern "C" {
 /* Source of truth for Rust and C. Use decimal literals here (see build.rs). */
 #define LL_ABI 1
 #define LL_MAX_LAYERS 64
+#define LL_MAX_SIDE 16384
 #define LL_MAX_DOC 1048576u
 typedef struct LLDocument LLDocument;
 typedef struct LLSource {

@@ -31,7 +31,7 @@ static int layout_upload_label(LibplaceboContext *s, int i)
     AVFrame *frame;
     int ret;
 
-    if (!pixels || !width || !height || width > 16384 || height > 16384)
+    if (!pixels || !width || !height || width > LL_MAX_SIDE || height > LL_MAX_SIDE)
         return AVERROR(EINVAL);
     frame = av_frame_alloc();
     if (!frame)
@@ -66,6 +66,11 @@ done:
     return ret;
 }
 
+static bool layout_dimension(const char *value)
+{
+    return *value && strlen(value) <= 5 && !value[strspn(value, "0123456789")];
+}
+
 static int layout_init(AVFilterContext *ctx)
 {
     LibplaceboContext *s = ctx->priv;
@@ -77,9 +82,7 @@ static int layout_init(AVFilterContext *ctx)
         return AVERROR(EINVAL);
     }
     if (s->layout_len <= 0 || s->layout_len > LL_MAX_DOC ||
-        strlen(s->w_expr) > 5 || strlen(s->h_expr) > 5 ||
-        s->w_expr[strspn(s->w_expr, "0123456789")] ||
-        s->h_expr[strspn(s->h_expr, "0123456789")] ||
+        !layout_dimension(s->w_expr) || !layout_dimension(s->h_expr) ||
         strlen(s->fps_string) > 15 || s->fps_string[strspn(s->fps_string, "0123456789/")]) {
         av_log(ctx, AV_LOG_ERROR, "Invalid scene size, integer dimensions or rate\n");
         return AVERROR(EINVAL);

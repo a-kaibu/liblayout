@@ -199,3 +199,56 @@ fn half_pixel_boundaries_keep_the_exact_gap_on_both_axes() {
         assert_eq!(s["inputs"][6]["dst_rect"][after], "257/491");
     }
 }
+
+#[test]
+fn cascade_keeps_source_order_within_specificity() {
+    let doc = r#"<style>
+        #cam {object-fit:cover}
+        .z, .a {object-fit:fill; opacity:0.25}
+        video {opacity:0.75; z-index:2}
+        * {z-index:1}
+        @media (orientation:landscape) { .a {opacity:0.5} }
+        .z {opacity:0.125}
+    </style><video input="a" id="cam" class="z a"/>"#;
+    let scene = compile(doc, 960, 540).scene;
+    let input = &scene["inputs"][0];
+    assert_eq!(input["fit"], "cover");
+    assert_eq!(input["z_index"], 2);
+    assert_eq!(input["params"]["transparency"], 0.875);
+}
+
+#[test]
+fn shared_clock_sorts_offsets_and_compares_exact_durations() {
+    let doc = r#"<style>
+        @keyframes fade {to {opacity:1} 50% {opacity:0.25} from {opacity:0}}
+        @keyframes grow {0% {width:20px} 100% {width:60px} 50% {width:40px}}
+    </style>
+    <main style="display:flex">
+      <video input="z" style="animation:grow 1s linear"/>
+      <video input="a" style="flex:1;animation:fade 1000ms linear"/>
+    </main>"#;
+    let out = compile(doc, 100, 100);
+    let inputs = &out.scene["inputs"];
+    assert_eq!(out.layout_passes, 3);
+    assert_eq!(inputs[0]["dst_rect"]["x1"], inputs[1]["dst_rect"]["x0"]);
+    assert_eq!(inputs[0]["dst_rect"]["x1"][1]["value"], "40/100");
+    assert_eq!(inputs[1]["dst_rect"]["y1"], "100/100");
+    assert_eq!(
+        inputs[1]["params"]["transparency"],
+        json!([
+            {"pts":"0/100","value":1.0,"easing":"linear"},
+            {"pts":"50/100","value":0.75,"easing":"linear"},
+            {"pts":"100/100","value":0.0}
+        ])
+    );
+    for invalid in [
+        doc.replace("1000ms", "1001ms"),
+        doc.replace("1000ms linear", "1s ease"),
+        doc.replacen("50%", "51%", 1),
+        doc.replace("from", "100%"),
+        doc.replace("from", "10%"),
+        doc.replace("opacity:0.25", "z-index:2"),
+    ] {
+        assert_fails(&invalid);
+    }
+}

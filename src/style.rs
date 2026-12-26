@@ -1,6 +1,7 @@
 use crate::{
     Source,
     document::{Node, Props},
+    limits,
 };
 use anyhow::{Context, Result, bail, ensure};
 use std::str::FromStr;
@@ -15,7 +16,7 @@ pub struct Label {
 }
 pub struct Resolved {
     pub style: Style,
-    pub fit: String,
+    pub fit: &'static str,
     pub z: i32,
     pub opacity: f32,
     pub offset: [f32; 2],
@@ -30,13 +31,15 @@ fn px(v: &str) -> Result<f32> {
             .context("expected px")?
             .parse::<f32>()?
     };
-    ensure!(n.is_finite() && n.abs() <= 65536., "invalid distance");
+    ensure!(
+        n.is_finite() && n.abs() <= limits::MAX_DISTANCE,
+        "invalid distance"
+    );
     Ok(n)
 }
 
 fn tracks(v: &str) -> Result<Vec<GridTemplateComponent<String>>> {
-    let parsed: GridTemplateTracks<_, GridTemplateComponent<_>> =
-        v.parse::<GridTemplateTracks<String, GridTemplateComponent<String>>>()?;
+    let parsed = v.parse::<GridTemplateTracks<String, GridTemplateComponent<String>>>()?;
     ensure!(
         parsed.line_names.iter().all(Vec::is_empty),
         "named lines unsupported"
@@ -127,8 +130,7 @@ impl Resolved {
                 "fill"
             } else {
                 "contain"
-            }
-            .into(),
+            },
             z: 0,
             opacity: 1.,
             offset: [0.; 2],
@@ -140,10 +142,7 @@ impl Resolved {
             }),
         };
         for (name, v) in props {
-            ensure!(
-                v.len() <= 2048 && v.matches('(').count() <= 32,
-                "property too complex"
-            );
+            ensure!(v.matches('(').count() <= 32, "property too complex");
             r.apply(name, v, meta, node.input.is_some())
                 .with_context(|| {
                     format!(
@@ -157,7 +156,7 @@ impl Resolved {
     }
     fn apply(&mut self, name: &str, v: &str, meta: Option<&Source>, leaf: bool) -> Result<()> {
         if !matches!(name, "transform" | "font-family" | "color") {
-            crate::limits::css(v)?;
+            limits::css(v)?;
         }
         let s = &mut self.style;
         match name {
@@ -196,12 +195,11 @@ impl Resolved {
             "justify-content" => s.justify_content = v.parse()?,
             "align-content" => s.align_content = v.parse()?,
             "gap" => {
-                let parts = v.split_whitespace().collect::<Vec<_>>();
-                ensure!((1..=2).contains(&parts.len()), "expected 1..2 gap values");
-                s.gap = Size {
-                    height: parts[0].parse()?,
-                    width: parts.last().unwrap().parse()?,
-                };
+                let mut parts = v.split_whitespace();
+                let height = parts.next().context("expected 1..2 gap values")?.parse()?;
+                let width = parts.next().map(str::parse).transpose()?.unwrap_or(height);
+                ensure!(parts.next().is_none(), "expected 1..2 gap values");
+                s.gap = Size { width, height };
             }
             "row-gap" => s.gap.height = v.parse()?,
             "column-gap" => s.gap.width = v.parse()?,
@@ -234,12 +232,13 @@ impl Resolved {
             }
             "object-fit" if leaf => {
                 self.fit = match v {
-                    "contain" | "cover" | "fill" => v,
+                    "contain" => "contain",
+                    "cover" => "cover",
+                    "fill" => "fill",
                     "none" => "place",
                     "scale-down" => "scale_down",
                     _ => bail!("invalid object-fit"),
-                }
-                .into();
+                };
             }
             "z-index" if leaf => {
                 self.z = v.parse()?;
@@ -282,7 +281,6 @@ impl Resolved {
                     _ => t.color = color(v)?,
                 }
             }
-            "animation" => {}
             _ => bail!("unsupported property on this element"),
         }
         Ok(())

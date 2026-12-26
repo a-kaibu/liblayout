@@ -1,11 +1,12 @@
 //! FFmpeg benchmark, deliberately separate from cargo test.
+mod ffmpeg;
 mod vulkan;
 use anyhow::{Context, Result, ensure};
 use liblayout::{Canvas, Compiler};
 use std::{
-    env, fs,
+    fs,
     io::{BufRead, BufReader, Read, Seek},
-    path::{Path, PathBuf},
+    path::Path,
     process::{Child, Command, ExitStatus, Stdio},
     thread,
     time::{Duration, Instant},
@@ -173,16 +174,7 @@ fn bench(exe: &Path, count: usize, native: bool) -> Result<()> {
 }
 
 fn main() -> Result<()> {
-    let exe = env::var_os("LAYOUT_NATIVE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            if cfg!(windows) {
-                "dist/bin/ffmpeg.exe".into()
-            } else {
-                "build/native/ffmpeg".into()
-            }
-        })
-        .canonicalize()?;
+    let exe = ffmpeg::native().canonicalize()?;
     println!("inputs,filter,passes,first_ms,steady_fps,peak_MiB,upload_bytes,download_bytes");
     for count in [2, 4, 9] {
         for native in [false, true] {

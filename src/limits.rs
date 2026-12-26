@@ -3,7 +3,21 @@ use crate::document::{Node, Props};
 use anyhow::{Result, ensure};
 
 pub use crate::abi::{MAX_DOC_BYTES as DOC_BYTES, MAX_LAYERS as LAYERS};
-pub const DEPTH: usize = 12;
+const DEPTH: usize = 12;
+const NODES: usize = 256;
+pub const DECLARATIONS: usize = 48;
+pub const KEY_BYTES: usize = 64;
+pub const VALUE_BYTES: usize = 2048;
+pub const TIME_BYTES: usize = 32;
+pub const MAX_DISTANCE: f32 = 65536.;
+
+pub fn check_tree(depth: usize, nodes: usize) -> Result<()> {
+    ensure!(
+        depth < DEPTH && nodes <= NODES,
+        "scene exceeds {DEPTH} levels or {NODES} nodes"
+    );
+    Ok(())
+}
 
 pub fn check_source(source: &str) -> Result<&str> {
     // Count bytes before stripping the BOM or whitespace.
@@ -31,17 +45,17 @@ pub fn check_source(source: &str) -> Result<&str> {
 }
 
 pub fn props(p: &Props) -> Result<usize> {
-    ensure!(p.len() <= 48, "too many declarations");
+    ensure!(p.len() <= DECLARATIONS, "too many declarations");
     let mut size = 0;
     for (k, v) in p {
         ensure!(
             !k.is_empty()
-                && k.len() <= 64
+                && k.len() <= KEY_BYTES
                 && k.bytes().all(|b| b.is_ascii_lowercase() || b == b'-'),
             "invalid property name"
         );
         ensure!(
-            v.len() <= 2048
+            v.len() <= VALUE_BYTES
                 && !v
                     .chars()
                     .any(|c| c.is_control() && !c.is_ascii_whitespace()),
@@ -53,29 +67,33 @@ pub fn props(p: &Props) -> Result<usize> {
     Ok(size)
 }
 
-pub fn work(root: &Node, steps: usize) -> Result<()> {
-    fn walk(n: &Node, nodes: &mut usize, text: &mut usize, bytes: &mut usize) -> Result<()> {
-        *nodes += 1;
-        *bytes += props(&n.style)?;
-        if let Some(content) = &n.text {
-            *text += content.len();
-        }
-        for child in &n.children {
-            walk(child, nodes, text, bytes)?;
-        }
+#[derive(Default)]
+pub struct Work {
+    nodes: usize,
+    text: usize,
+    bytes: usize,
+}
+
+impl Work {
+    pub fn record(&mut self, node: &Node, depth: usize) -> Result<()> {
+        self.nodes += 1;
+        check_tree(depth, self.nodes)?;
+        self.bytes += props(&node.style)?;
+        self.text += node.text.as_ref().map_or(0, String::len);
         Ok(())
     }
-    let (mut nodes, mut text, mut bytes) = (0, 0, 0);
-    walk(root, &mut nodes, &mut text, &mut bytes)?;
-    ensure!(
-        nodes * steps <= 2048 && bytes * steps <= 4 * DOC_BYTES,
-        "layout work limit exceeded"
-    );
-    ensure!(
-        text <= 8192 && text * steps <= 32768,
-        "text work limit exceeded"
-    );
-    Ok(())
+
+    pub fn check(&self, steps: usize) -> Result<()> {
+        ensure!(
+            self.nodes * steps <= 2048 && self.bytes * steps <= 4 * DOC_BYTES,
+            "layout work limit exceeded"
+        );
+        ensure!(
+            self.text <= 8192 && self.text * steps <= 32768,
+            "text work limit exceeded"
+        );
+        Ok(())
+    }
 }
 
 // Only plain decimal values and a small set of CSS functions reach Taffy.
@@ -95,7 +113,7 @@ pub fn css(v: &str) -> Result<()> {
             ensure!(
                 n.len() <= 16
                     && n.bytes().all(|b| b.is_ascii_digit() || b"+-.".contains(&b))
-                    && n.parse::<f32>()?.abs() <= 65536.,
+                    && n.parse::<f32>()?.abs() <= MAX_DISTANCE,
                 "invalid CSS number"
             );
         } else {

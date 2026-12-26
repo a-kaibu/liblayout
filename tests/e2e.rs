@@ -1,5 +1,7 @@
 //! cargo gpu-test. These tests need a Vulkan device and FFmpeg executables.
 mod common;
+#[path = "../tools/ffmpeg.rs"]
+mod ffmpeg;
 use serde_json::Value;
 use std::{
     env, fs,
@@ -16,12 +18,6 @@ const GRID: &str = include_str!("../examples/grid.html");
 const RESIZE: &str = include_str!("../examples/resize.html");
 const FRAME: usize = 960 * 540 * 3;
 const CLI: &str = env!("CARGO_BIN_EXE_layout");
-
-fn path(var: &str, default: PathBuf) -> PathBuf {
-    let p = env::var_os(var).map(PathBuf::from).unwrap_or(default);
-    p.canonicalize()
-        .unwrap_or_else(|e| panic!("Set {var}; {}: {e}", p.display()))
-}
 
 struct Rig {
     dir: TempDir,
@@ -71,22 +67,10 @@ impl Rig {
             .map(PathBuf::from)
             .unwrap_or_default()
             .join("liblayout");
-        let scene = path(
-            "LAYOUT_FFMPEG",
-            if cfg!(windows) {
-                local.join("tools/ffmpeg-2026-12-24-git-2e805fa820-full_build/bin/ffmpeg.exe")
-            } else {
-                "/usr/bin/ffmpeg".into()
-            },
-        );
-        let source = path(
-            "LAYOUT_NATIVE",
-            if cfg!(windows) {
-                "dist/bin/ffmpeg.exe".into()
-            } else {
-                "build/native/ffmpeg".into()
-            },
-        );
+        let scene = process::scene_ffmpeg("/usr/bin/ffmpeg")
+            .canonicalize()
+            .expect("set LAYOUT_FFMPEG");
+        let source = ffmpeg::native().canonicalize().expect("set LAYOUT_NATIVE");
         // Test the current Cargo build even if a packaged library exists.
         let native = if cfg!(windows) {
             let native = dir.path().join("ffmpeg.exe");
@@ -275,14 +259,17 @@ fn reference_pts_sar_and_audio() {
         r.compile(GRID, "25", &[]),
         serde_json::from_slice::<Value>(reference).unwrap()
     );
-    let disabled = path(
-        "LAYOUT_DISABLED",
-        if cfg!(windows) {
-            r.local.join("disabled/ffmpeg.exe")
-        } else {
-            "build/disabled/ffmpeg".into()
-        },
-    );
+    let disabled = env::var_os("LAYOUT_DISABLED")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            if cfg!(windows) {
+                r.local.join("disabled/ffmpeg.exe")
+            } else {
+                "build/disabled/ffmpeg".into()
+            }
+        })
+        .canonicalize()
+        .expect("set LAYOUT_DISABLED");
     for exe in [&r.scene, &r.native, &disabled] {
         let filters =
             String::from_utf8(r.run(r.ffmpeg(exe).args(["-hide_banner", "-filters"]), false))

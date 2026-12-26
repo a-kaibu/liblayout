@@ -154,7 +154,7 @@ jobs:
       - name: Prove timestamp conversion, scaling and comparison
         run: kani verification/timing.rs --jobs 4 --output-format terse
       - name: Prove canvas, rectangle and text pixel bounds
-        run: kani verification/layout.rs --jobs 4 --output-format terse
+        run: OUT_DIR="$RUNNER_TEMP" kani verification/layout.rs --jobs 4 --output-format terse
       - name: Prove FFI publication, recovery, isolation and destruction
         run: kani verification/ffi.rs --jobs 2 --output-format terse
 

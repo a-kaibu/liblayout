@@ -1,7 +1,4 @@
-//! Use the same generated constants as Cargo. See verification/README.md.
-mod abi {
-    include!(concat!(env!("OUT_DIR"), "/abi.rs"));
-}
+mod abi;
 #[path = "../src/order.rs"]
 mod order;
 
