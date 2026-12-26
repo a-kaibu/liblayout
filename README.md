@@ -13,17 +13,13 @@ video { height: 248px; aspect-ratio: auto; flex-grow: 1; object-fit: cover; }
 
 ## Examples
 
-<details>
-<summary>Landscape and portrait</summary>
+### Landscape and portrait
 
 ![The same three clips expand in sync across landscape and portrait exports](docs/media/formats.webp)
 
 [Landscape MP4](docs/media/triptych.mp4) · [Portrait MP4](docs/media/portrait.mp4) · [One HTML file](docs/media/triptych.html)
 
-</details>
-
-<details>
-<summary>FFmpeg vs. FFmpeg + liblayout</summary>
+### FFmpeg vs. FFmpeg + liblayout
 
 <table>
 <tr>
@@ -77,10 +73,7 @@ video { height: 248px; aspect-ratio: auto; flex-grow: 1; object-fit: cover; }
 </tr>
 </table>
 
-</details>
-
-<details>
-<summary>FFmpeg commands</summary>
+### FFmpeg commands
 
 Use FFmpeg with `libplacebo_scene`, Vulkan and `drawtext`. Adjust the Windows font paths in the [filter graphs](docs/media/ffmpeg) if needed.
 
@@ -99,10 +92,7 @@ ffmpeg -stream_loop 1 -i ../day.mp4 -stream_loop 1 -i ../night.mp4 \
   -c:v libx264 -pix_fmt yuv420p -movflags +faststart lesson-rebuilt.mp4
 ```
 
-</details>
-
-<details>
-<summary>Night Shift</summary>
+### Night Shift
 
 Requires Python 3.10+, `layout`, FFmpeg, Impact and Consolas.
 
@@ -115,10 +105,7 @@ python3 docs/media/orbit/render.py footage night-shift.mp4
 
 [Opening titles](docs/media/orbit/titles.html) · [City layout](docs/media/orbit/cities.html) · [Rapid cuts](docs/media/orbit/pulse.html) · [Aurora reveal](docs/media/orbit/aurora.html) · [End card](docs/media/orbit/dawn.html)
 
-</details>
-
-<details>
-<summary>Light Atlas</summary>
+### Light Atlas
 
 ```sh
 layout compile docs/media/atlas.html --size 960x540 --fps 25 -o atlas.json
@@ -139,18 +126,13 @@ ffmpeg -stream_loop 3 -i docs/media/day.mp4 \
 
 Use a fresh output name to avoid overwriting PNGs.
 
-</details>
-
-<details>
-<summary>Split Screen</summary>
+### Split Screen
 
 ```sh
 ffmpeg -stream_loop 1 -i docs/media/day.mp4 -stream_loop 1 -i docs/media/night.mp4 \
   -filter_complex "[0:v][1:v]layout=w=960:h=540:fps=25:/scene=docs/media/lesson.html[v]" \
   -map "[v]" -c:v libx264 -pix_fmt yuv420p -movflags +faststart lesson.mp4
 ```
-
-</details>
 
 ## Quick start
 
