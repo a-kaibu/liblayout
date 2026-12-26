@@ -1,42 +1,31 @@
 # liblayout
 
-**Automatic layout for FFmpeg.** Write one HTML/CSS template for a video wall. When the footage changes, liblayout recalculates the size and position of each clip.
+One CSS layout adapts to different clip counts and aspect ratios in FFmpeg.
 
-## Same CSS, different footage
-
-| Start with four clips | Add a fifth clip | Replace 02 with a portrait shot |
+| 4 clips | 5 clips | Clip 02 in portrait |
 | :---: | :---: | :---: |
 | ![Two clips per row](docs/media/orbit/wall-0.webp) | ![Clip 05 joins the bottom row](docs/media/orbit/wall-1.webp) | ![Clip 03 moves up next to 02](docs/media/orbit/wall-2.webp) |
-| 01 02<br>03 04 | 01 02<br>03 04 05 | 01 02 03<br>04 05 |
-
-**Only clip 02 changes shape in the last example.** Its narrower frame leaves room for 03 on the first row. Clips 04 and 05 expand to fill the second row.
-
-With FFmpeg's `xstack`, you specify which clips go where. With liblayout, you set the row height and gap, then let Flexbox decide where to wrap.
 
 ```css
 main { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px; }
 video { height: 248px; aspect-ratio: auto; flex-grow: 1; object-fit: cover; }
 ```
 
-The [demo script](docs/media/orbit/reflow.py) adds one `<video>` per input. The [native FFmpeg filter](#native-ffmpeg-filter-experimental) reads the dimensions from each stream. Swapping a file requires no HTML or CSS changes.
+[Video](docs/media/orbit/reflow.mp4) · [Source](docs/media/orbit/reflow.py) · [Quick start](#quick-start) · [Syntax](#supported-syntax) · [Install](#installation)
 
-[Watch the demo](docs/media/orbit/reflow.mp4) · [Quick start](#quick-start) · [Supported syntax](#supported-syntax) · [Installation](#installation)
+## Examples
 
 <details>
-<summary>Change the output shape instead</summary>
+<summary>Landscape and portrait</summary>
 
 ![The same three clips expand in sync across landscape and portrait exports](docs/media/formats.webp)
 
 [Landscape MP4](docs/media/triptych.mp4) · [Portrait MP4](docs/media/portrait.mp4) · [One HTML file](docs/media/triptych.html)
 
-The same HTML lays out three clips in columns for landscape and rows for portrait. Each clip and its title share a grid cell.
-
 </details>
 
-## Examples
-
 <details>
-<summary>Compare three edits with and without liblayout</summary>
+<summary>FFmpeg vs. FFmpeg + liblayout</summary>
 
 <table>
 <tr>
@@ -115,9 +104,9 @@ ffmpeg -stream_loop 1 -i ../day.mp4 -stream_loop 1 -i ../night.mp4 \
 </details>
 
 <details>
-<summary>01 · Rebuild Night Shift with NASA footage and original sound effects</summary>
+<summary>Night Shift</summary>
 
-Download the 720p H.264 versions of NASA's [Aurora Australis](https://science.nasa.gov/svs/iss-timelapse-aurora-australis/) and [West Coast of the Americas](https://science.nasa.gov/svs/iss-timelapse-west-coast-of-the-americas/) time lapses. The [render script](docs/media/orbit/render.py) checks both files, compiles five HTML scenes, cuts them into six shots and synthesizes the sound effects. It uses Python 3.10+, `layout` and FFmpeg on `PATH`. The original render used Impact and Consolas.
+Requires Python 3.10+, `layout`, FFmpeg, Impact and Consolas.
 
 ```sh
 mkdir -p footage
@@ -131,9 +120,7 @@ python3 docs/media/orbit/render.py footage night-shift.mp4
 </details>
 
 <details>
-<summary>02 · Recreate Light Atlas with the CLI and FFmpeg</summary>
-
-From the repository root, [install the tools](#installation) and compile the scene. The compiler writes one PNG for each title or caption. Pass them to FFmpeg after the five video inputs. The three-second clips play four times each.
+<summary>Light Atlas</summary>
 
 ```sh
 layout compile docs/media/atlas.html --size 960x540 --fps 25 -o atlas.json
@@ -152,14 +139,12 @@ ffmpeg -stream_loop 3 -i docs/media/day.mp4 \
   -map "[v]" -c:v libx264 -crf 16 -pix_fmt yuv420p -movflags +faststart atlas.mp4
 ```
 
-Fonts can vary by system. Use a fresh output name when recompiling because the compiler preserves existing PNGs. The [native filter](#native-ffmpeg-filter-experimental) handles all six text layers internally.
+Use a fresh output name to avoid overwriting PNGs.
 
 </details>
 
 <details>
-<summary>03 · Rebuild Split Screen with the native filter</summary>
-
-The [lesson](docs/media/lesson.html) uses Flexbox for the code column and Grid for the two videos. All three animations share the same five stops. The active code line brightens and slides right as the divider moves.
+<summary>Split Screen</summary>
 
 ```sh
 ffmpeg -stream_loop 1 -i docs/media/day.mp4 -stream_loop 1 -i docs/media/night.mp4 \
@@ -170,8 +155,6 @@ ffmpeg -stream_loop 1 -i docs/media/day.mp4 -stream_loop 1 -i docs/media/night.m
 </details>
 
 ## Quick start
-
-Start with [two clips](docs/media/resize.mp4) and a single animation. The divider moves from a 2:1 split to equal widths in 400 ms.
 
 [![A sunset and a moonlit landscape resize to equal widths.](docs/media/resize.webp)](docs/media/resize.mp4)
 
@@ -192,7 +175,7 @@ Start with [two clips](docs/media/resize.mp4) and a single animation. The divide
 </main>
 ```
 
-Run these commands from the repository root. You can replace the two MP4s with your own clips.
+From the repository root, run
 
 ```sh
 layout compile examples/resize.html --size 960x540 --fps 25 -o resize.json
@@ -201,7 +184,7 @@ ffmpeg -i docs/media/day.mp4 -i docs/media/night.mp4 \
   -map "[v]" -c:v libx264 -pix_fmt yuv420p -movflags +faststart resize.mp4
 ```
 
-FFmpeg connects videos in document order. Here `left` gets `[0:v]` and `right` gets `[1:v]`. Keep the canvas size and frame rate identical in both commands. The slash in `/scene=` tells FFmpeg to read the file.
+Match the input order, canvas size and frame rate in both commands.
 
 ## Supported syntax
 
@@ -217,7 +200,7 @@ Scenes use a subset of HTML and CSS. Write a well-formed UTF-8 fragment with one
 | Timeline | `start` and `stop` set output times on video or text. `seek` sets source time on video. Examples include `1.5s`, `400ms`, `12f` and `1/3`. |
 
 <details>
-<summary>Grid, Flexbox, sizing and positioning properties</summary>
+<summary>Layout properties</summary>
 
 | Group | Properties and examples |
 | --- | --- |
