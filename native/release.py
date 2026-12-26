@@ -141,8 +141,10 @@ def main():
     dest.mkdir(parents=True, exist_ok=True)
     directory = ROOT / "target/sdk"
     flags = build_sdk(directory)
-    subprocess.run(["cargo", "test", "--locked", "--release", "--test", "abi"], check=True)
     archive = package(info, directory / "release", flags, dest)
+    # Cargo integration tests rebuild the CLI with dev-dependency features.
+    # Test only after staging the production binaries in the archive.
+    subprocess.run(["cargo", "test", "--locked", "--release", "--test", "abi"], check=True)
     smoke_test(archive)
     if args.verify:
         with tempfile.TemporaryDirectory(dir=ROOT / "target") as tmp:
