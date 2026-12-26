@@ -11,20 +11,14 @@ main { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px; }
 video { height: 248px; aspect-ratio: auto; flex-grow: 1; object-fit: cover; }
 ```
 
-## Landscape and portrait
+## Widen the grid gap to 24px
 
-![The same three clips expand in sync across landscape and portrait exports](docs/media/formats.webp)
-
-[Landscape MP4](docs/media/triptych.mp4) · [Portrait MP4](docs/media/portrait.mp4) · [One HTML file](docs/media/triptych.html)
-
-## FFmpeg vs. FFmpeg + liblayout
-
-| Night Shift | Light Atlas | Split Screen |
-| :---: | :---: | :---: |
-| <a href="docs/media/ffmpeg/night-shift.mp4"><img src="docs/media/ffmpeg/night-shift.webp" alt="Night Shift with FFmpeg only"><br>FFmpeg only</a> | <a href="docs/media/ffmpeg/atlas.mp4"><img src="docs/media/ffmpeg/atlas.webp" alt="Light Atlas with FFmpeg only"><br>FFmpeg only</a> | <a href="docs/media/ffmpeg/lesson.mp4"><img src="docs/media/ffmpeg/lesson.webp" alt="Split Screen with FFmpeg only"><br>FFmpeg only</a> |
-| <a href="docs/media/ffmpeg/pulse.ffgraph">Graph</a> · <a href="docs/media/ffmpeg/pulse.json">Keyframes</a> | <a href="docs/media/ffmpeg/atlas.ffgraph">Graph</a> · <a href="docs/media/ffmpeg/atlas.json">Keyframes</a> | <a href="docs/media/ffmpeg/lesson.ffgraph">Graph</a> · <a href="docs/media/ffmpeg/lesson.json">Keyframes</a> |
-| <a href="docs/media/orbit/night-shift.mp4"><img src="docs/media/orbit/night-shift.webp" alt="Night Shift with FFmpeg + liblayout"><br>FFmpeg + liblayout</a> | <a href="docs/media/atlas.mp4"><img src="docs/media/atlas.webp" alt="Light Atlas with FFmpeg + liblayout"><br>FFmpeg + liblayout</a> | <a href="docs/media/lesson.mp4"><img src="docs/media/lesson.webp" alt="Split Screen with FFmpeg + liblayout"><br>FFmpeg + liblayout</a> |
-| <a href="docs/media/orbit/pulse.html">HTML + CSS</a> | <a href="docs/media/atlas.html">HTML + CSS</a> | <a href="docs/media/lesson.html">HTML + CSS</a> |
+| | Night Shift | Light Atlas | Split Screen |
+| --- | :---: | :---: | :---: |
+| FFmpeg | ![Night Shift](docs/media/ffmpeg/night-shift.webp) | ![Light Atlas](docs/media/ffmpeg/atlas.webp) | ![Split Screen](docs/media/ffmpeg/lesson.webp) |
+| JSON coordinates to update | **16** | **152** | **14** |
+| FFmpeg + liblayout | ![Night Shift](docs/media/orbit/night-shift.webp) | ![Light Atlas](docs/media/atlas.webp) | ![Split Screen](docs/media/lesson.webp) |
+| CSS edit | `gap: 6px` → `24px` | `gap: 10px` → `24px` | `gap: 22px` → `24px` |
 
 ## Quick start
 
