@@ -1,0 +1,103 @@
+name: Rust and FFmpeg tests
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install fonts and libFuzzer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core fonts-noto-cjk clang libclang-rt-dev
+      - name: Prepare Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+          rustup toolchain install nightly --profile minimal --component miri,rust-src
+      - name: Debug, release and AddressSanitizer
+        run: cargo layout-check --sanitize
+      - name: Miri
+        run: cargo layout-miri
+      - name: ThreadSanitizer
+        run: cargo layout-tsan
+      - name: Stable libFuzzer smoke test
+        run: cargo layout-fuzz --runs 1000
+      - name: AddressSanitizer with libFuzzer
+        run: cargo layout-fuzz --asan --runs 10000 --seed 42
+
+  native-linux:
+    name: FFmpeg ASan and Vulkan (Linux)
+    runs-on: ubuntu-24.04
+    container: rust:trixie
+    timeout-minutes: 45
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      LAYOUT_VULKAN_DEVICE: '0'
+      JOBS: '4'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Clang, fonts and Mesa Lavapipe
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends clang libclang-rt-dev fonts-noto-cjk fonts-dejavu-core fontconfig mesa-vulkan-drivers patch pkg-config zlib1g-dev
+          # Trixie's libplacebo predates the compositor API required by FFmpeg.
+          echo "deb http://deb.debian.org/debian sid main" > /etc/apt/sources.list.d/layout.list
+          apt-get update -qq
+          apt-get install -y --no-install-recommends libplacebo-dev libvulkan-dev
+          pkg-config --modversion libplacebo
+          pkg-config --atleast-version=7.386.0 libplacebo
+      - name: Build FFmpeg with and without layout and run all seven integration tests
+        run: |
+          set -- /usr/share/vulkan/icd.d/lvp_icd*.json
+          test -f "$1"
+          export VK_DRIVER_FILES="$1"
+          cargo layout-native
+
+  native-windows:
+    name: FFmpeg ASan and Vulkan (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      LAYOUT_VULKAN_DEVICE: '0'
+      JOBS: '4'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          path-type: inherit
+          update: true
+          install: >-
+            make patch diffutils curl tar
+            mingw-w64-clang-x86_64-clang
+            mingw-w64-clang-x86_64-compiler-rt
+            mingw-w64-clang-x86_64-lld
+            mingw-w64-clang-x86_64-pkgconf
+            mingw-w64-clang-x86_64-libplacebo
+            mingw-w64-clang-x86_64-vulkan-headers
+            mingw-w64-clang-x86_64-vulkan-loader
+            mingw-w64-clang-x86_64-mesa
+            mingw-w64-clang-x86_64-zlib
+      - name: Build FFmpeg with and without layout and run all seven integration tests
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          pkg-config --modversion libplacebo
+          pkg-config --atleast-version=7.386.0 libplacebo
+          icd=/clang64/share/vulkan/icd.d/lvp_icd.x86_64.json
+          test -f "$icd"
+          export VK_DRIVER_FILES="$(cygpath -am "$icd")"
+          export LAYOUT_BASH="$(cygpath -am /usr/bin/bash.exe)"
+          cargo layout-native

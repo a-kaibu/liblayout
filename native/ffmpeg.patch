@@ -1,0 +1,229 @@
+--- a/configure
++++ b/configure
+@@ -265,6 +265,7 @@
+   --enable-libopenvino     enable OpenVINO as a DNN module backend
+                            for DNN based filters like dnn_processing [no]
+   --enable-libopus         enable Opus de/encoding via libopus [no]
++  --enable-liblayout       enable declarative video layout via libplacebo [no]
+   --enable-libplacebo      enable libplacebo library [no]
+   --enable-libpulse        enable Pulseaudio input via libpulse [no]
+   --enable-libqrencode     enable QR encode generation via libqrencode [no]
+@@ -2101,6 +2102,7 @@
+     libopenmpt
+     libopenvino
+     libopus
++    liblayout
+     libplacebo
+     libpulse
+     libqrencode
+@@ -4227,6 +4229,7 @@
+ ladspa_filter_deps="ladspa libdl"
+ lcevc_filter_deps="liblcevc_dec"
+ lensfun_filter_deps="liblensfun version3"
++layout_filter_deps="liblayout libplacebo_scene_filter"
+ libplacebo_filter_deps="libplacebo vulkan"
+ libplacebo_scene_filter_deps="libplacebo libplacebo_scene vulkan"
+ lv2_filter_deps="lv2"
+@@ -7420,6 +7423,7 @@
+         require_pkg_config libopus opus opus_multistream.h opus_multistream_surround_encoder_create
+     }
+ }
++enabled liblayout         && require_pkg_config liblayout "liblayout >= 0.1.0" liblayout.h ll_parse
+ enabled libplacebo        && require_pkg_config libplacebo "libplacebo >= 7.351.0" libplacebo/vulkan.h pl_vulkan_create
+ enabled libplacebo        && check_pkg_config libplacebo_scene "libplacebo >= 7.386.0" libplacebo/compositor.h pl_queue_set_status
+ enabled libpulse          && require_pkg_config libpulse libpulse pulse/pulseaudio.h pa_context_new
+--- a/libavfilter/Makefile
++++ b/libavfilter/Makefile
+@@ -378,6 +378,7 @@
+ OBJS-$(CONFIG_LATTICEPAL_FILTER)             += vf_latticepal.o
+ OBJS-$(CONFIG_LENSCORRECTION_FILTER)         += vf_lenscorrection.o
+ OBJS-$(CONFIG_LENSFUN_FILTER)                += vf_lensfun.o
++OBJS-$(CONFIG_LAYOUT_FILTER)                += vf_libplacebo.o vulkan.o vulkan_filter.o scale_eval.o
+ OBJS-$(CONFIG_LIBPLACEBO_FILTER)             += vf_libplacebo.o vulkan.o vulkan_filter.o scale_eval.o
+ OBJS-$(CONFIG_LIBPLACEBO_SCENE_FILTER)       += vf_libplacebo.o vulkan.o vulkan_filter.o scale_eval.o
+ OBJS-$(CONFIG_LIBVMAF_FILTER)                += vf_libvmaf.o framesync.o
+--- a/libavfilter/allfilters.c
++++ b/libavfilter/allfilters.c
+@@ -350,6 +350,7 @@
+ extern const FFFilter ff_vf_lcevc;
+ extern const FFFilter ff_vf_lenscorrection;
+ extern const FFFilter ff_vf_lensfun;
++extern const FFFilter ff_vf_layout;
+ extern const FFFilter ff_vf_libplacebo;
+ extern const FFFilter ff_vf_libplacebo_scene;
+ extern const FFFilter ff_vf_libvmaf;
+--- a/libavfilter/vf_libplacebo.c
++++ b/libavfilter/vf_libplacebo.c
+@@ -149,6 +149,19 @@
+     FIT_SENSE_NB,
+ };
+ 
++#if CONFIG_LAYOUT_FILTER
++#include <liblayout.h>
++#include "libavutil/imgutils.h"
++#include "libavutil/thread.h"
++typedef struct LayoutLabel {
++    struct pl_frame mapped;
++    pl_tex tex[4];
++    int valid;
++    int64_t index;
++    double duration;
++} LayoutLabel;
++#endif
++
+ typedef struct LibplaceboContext {
+     /* lavfi vulkan*/
+     FFVulkanContext vkctx;
+@@ -171,6 +184,18 @@
+ 
+     /* scene graph (libplacebo_scene only) */
+     char *scene_json;
++#if CONFIG_LAYOUT_FILTER
++    uint8_t *layout_data;
++    int layout_len;
++    LLDocument *layout;
++    LayoutLabel *labels;
++    int nb_labels;
++    uint64_t upload_bytes, download_bytes;
++    uint8_t order[LL_MAX_LAYERS];
++    AVMutex order_lock;
++    int lock_initialized, slots_valid;
++    pl_rect2df slots[LL_MAX_LAYERS];
++#endif
+     pl_scene scene;
+ 
+     /* settings */
+@@ -854,6 +879,11 @@
+         av_freep(&s->inputs);
+     }
+ 
++#if CONFIG_LAYOUT_FILTER
++    if (s->upload_bytes || s->download_bytes)
++        av_log(avctx, AV_LOG_VERBOSE, "layout payload upload=%"PRIu64" download=%"PRIu64"\n",
++               s->upload_bytes, s->download_bytes);
++#endif
+     pl_lut_free(&s->lut);
+     pl_cache_destroy(&s->cache);
+     pl_renderer_destroy(&s->linear_rr);
+@@ -1027,6 +1057,13 @@
+     } else if (!pl_download_avframe(s->gpu, target, out)) {
+         return AVERROR_EXTERNAL;
+     }
++#if CONFIG_LAYOUT_FILTER
++    else if (s->scene) {
++        int size = av_image_get_buffer_size(out->format, out->width, out->height, 1);
++        if (size > 0)
++            s->download_bytes += size;
++    }
++#endif
+ 
+     return 0;
+ }
+@@ -1213,6 +1250,13 @@
+         .tex        = tex,
+         .map_dovi   = s->apply_dovi,
+     ));
++#if CONFIG_LAYOUT_FILTER
++    if (ok && s->scene && !avframe->hw_frames_ctx) {
++        int size = av_image_get_buffer_size(avframe->format, avframe->width, avframe->height, 1);
++        if (size > 0)
++            s->upload_bytes += size;
++    }
++#endif
+     out->lut = s->lut;
+     out->lut_type = s->lut_type;
+     out->rotation += s->rotation;
+@@ -2014,7 +2058,8 @@
+     if (s->inherit_device)
+         RET(inherit_device(inlink));
+     RET(init_vulkan(avctx, choose_default_device(avctx)));
+-    RET(scene_setup_gpu(avctx));
++    if (s->scene)
++        RET(scene_setup_gpu(avctx));
+     return config_input_vulkan(inlink);
+ 
+ fail:
+@@ -2097,6 +2142,10 @@
+     return 0;
+ }
+ 
++#if CONFIG_LAYOUT_FILTER
++#include "layout.inc"
++#endif
++
+ static int scene_config_output(AVFilterLink *outlink)
+ {
+     int err;
+@@ -2104,6 +2153,10 @@
+     LibplaceboContext *s   = avctx->priv;
+     FilterLink          *l = ff_filter_link(outlink);
+ 
++#if CONFIG_LAYOUT_FILTER
++    if (s->layout && !s->scene)
++        RET(layout_resolve(avctx));
++#endif
+     RET(scene_eval_dim(avctx, s->w_expr, &outlink->w));
+     RET(scene_eval_dim(avctx, s->h_expr, &outlink->h));
+     outlink->sample_aspect_ratio = s->out_sar.num ? s->out_sar : (AVRational){ 1, 1 };
+@@ -2200,7 +2253,23 @@
+         .vsync_duration = av_q2d(outlink->time_base),
+     );
+ 
++#if CONFIG_LAYOUT_FILTER
++    if (s->layout && s->slots_valid)
++        for (int i = 0; i < s->nb_inputs; i++)
++            comp->inputs[i]->dst_rect = s->slots[i];
++#endif
+     pl_scene_update(s->scene, qparams.pts);
++#if CONFIG_LAYOUT_FILTER
++    if (s->layout) {
++        for (int i = 0; i < s->nb_inputs; i++)
++            s->slots[i] = comp->inputs[i]->dst_rect;
++        s->slots_valid = 1;
++        ff_mutex_lock(&s->order_lock);
++        for (int i = 0; i < s->nb_inputs; i++)
++            comp->inputs[i]->dst_rect = s->slots[s->order[i]];
++        ff_mutex_unlock(&s->order_lock);
++    }
++#endif
+ 
+     struct pl_compositor_status st;
+     st = pl_compositor_update(comp, &qparams, pl_canvas_size(
+@@ -2238,6 +2307,15 @@
+     if (retry)
+         return 0;
+ 
++#if CONFIG_LAYOUT_FILTER
++    if (s->nb_labels) {
++        int active = 0;
++        for (int i = 0; i < s->nb_inputs; i++)
++            active |= st.input_status[i].status != PL_QUEUE_EOF;
++        if (!active)
++            st.status = PL_QUEUE_EOF;
++    }
++#endif
+     if (st.status == PL_QUEUE_EOF) {
+         ff_outlink_set_status(outlink, AVERROR_EOF, out_pts);
+         return 0;
+@@ -2280,4 +2358,21 @@
+     .flags_internal = FF_FILTER_FLAG_HWFRAME_AWARE | FF_FILTER_FLAG_DYNAMIC_FRAME_PARAMS,
+ };
+ 
++#if CONFIG_LAYOUT_FILTER
++const FFFilter ff_vf_layout = {
++    .p.name         = "layout",
++    .p.description  = NULL_IF_CONFIG_SMALL("Compose declarative layouts with liblayout and libplacebo"),
++    .p.priv_class   = &layout_class,
++    .p.flags        = AVFILTER_FLAG_HWDEVICE | AVFILTER_FLAG_DYNAMIC_INPUTS,
++    .priv_size      = sizeof(LibplaceboContext),
++    .init           = &layout_init,
++    .uninit         = &layout_uninit,
++    .activate       = &scene_activate,
++    .process_command = &layout_command,
++    FILTER_OUTPUTS(libplacebo_scene_outputs),
++    FILTER_QUERY_FUNC2(libplacebo_query_format),
++    .flags_internal = FF_FILTER_FLAG_HWFRAME_AWARE | FF_FILTER_FLAG_DYNAMIC_FRAME_PARAMS,
++};
++#endif
++
+ #endif /* CONFIG_LIBPLACEBO_SCENE_FILTER */

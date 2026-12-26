@@ -1,0 +1,10 @@
+[alias]
+layout-native = "run --release --locked --quiet --example layout-native --"
+layout-sanitize = "run --locked --quiet --example layout-sanitize --"
+layout-miri = "run --locked --quiet --example layout-sanitize -- miri"
+layout-tsan = "run --locked --quiet --example layout-sanitize -- thread"
+layout-check = "run --locked --quiet --example layout-check --"
+layout-fuzz = "run --locked --quiet --example layout-fuzz --"
+gpu-test = "test --locked --release --test e2e -- --ignored --test-threads=1"
+layout-bench = "run --locked --release --quiet --example layout-bench --"
+reference-test = "test --locked --test probes -- --ignored --test-threads=1 --nocapture"

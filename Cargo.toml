@@ -1,0 +1,64 @@
+[package]
+name = "liblayout"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Compile declarative video layouts to libplacebo scenes"
+license = "MIT"
+
+[lib]
+name = "liblayout"
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "layout"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+parley = "0.14"
+swash = "0.2"
+png = "0.17"
+roxmltree = "0.21"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Local strict-provenance fix, shared by production, fuzzing and Miri.
+taffy = { path = "vendor/taffy-0.17.0", version = "=0.17.0", features = ["parse"] }
+tempfile = "3"
+
+[dev-dependencies]
+libloading = "0.8"
+wait-timeout = "0.2"
+proptest = { version = "1.12", default-features = false, features = ["std"] }
+
+[[example]]
+name = "layout-native"
+path = "tools/native.rs"
+
+[[example]]
+name = "layout-sanitize"
+path = "tools/sanitize.rs"
+
+[[example]]
+name = "layout-check"
+path = "tools/check.rs"
+
+[[example]]
+name = "layout-bench"
+path = "tools/bench.rs"
+
+[[example]]
+name = "layout-fuzz"
+path = "fuzz/runner.rs"
+
+[target.'cfg(windows)'.dev-dependencies]
+find-msvc-tools = "0.1"
+windows-sys = { version = "0.61", features = ["Win32_System_ProcessStatus", "Win32_Foundation"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(layout_fuzz)'] }
+
+[profile.release]
+overflow-checks = true
+panic = "unwind"

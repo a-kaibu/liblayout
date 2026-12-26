@@ -1,0 +1,12 @@
+<style>
+  main { display: grid; grid-template-rows: 1fr; animation: resize 400ms linear; }
+  @keyframes resize {
+    from { grid-template-columns: 2fr 1fr; }
+    to { grid-template-columns: 1fr 1fr; }
+  }
+  video { object-fit: cover; }
+</style>
+<main>
+  <video input="left" />
+  <video input="right" />
+</main>

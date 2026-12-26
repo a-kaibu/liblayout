@@ -1,0 +1,6 @@
+[slide]scale=592:492:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,
+       pad=592:492:(ow-iw)/2:(oh-ih)/2:color=black[ll_left];
+[cam]scale=296:492:force_original_aspect_ratio=increase:force_divisible_by=2:reset_sar=1,
+     crop=296:492[ll_right];
+[ll_left][ll_right]xstack=inputs=2:layout=0_0|616_0:fill=black:shortest=1,
+                    pad=960:540:24:24:color=black[composed]

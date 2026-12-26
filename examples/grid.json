@@ -1,0 +1,13 @@
+{
+  "style": {
+    "display": "grid",
+    "grid-template-columns": "2fr 1fr",
+    "grid-template-rows": "1fr",
+    "padding": "24px",
+    "gap": "24px"
+  },
+  "children": [
+    { "input": "slide", "style": { "object-fit": "contain" } },
+    { "input": "cam", "style": { "object-fit": "cover" } }
+  ]
+}

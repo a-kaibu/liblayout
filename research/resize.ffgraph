@@ -1,0 +1,4 @@
+[slide][cam]libplacebo=inputs=2:w=960:h=540:fps=25:
+    pos_x='idx*(640-160*min(ot/0.4,1))':pos_y=0:
+    pos_w='if(idx,320+160*min(ot/0.4,1),640-160*min(ot/0.4,1))':
+    pos_h=540:fit_mode=cover:format=yuv420p[composed]

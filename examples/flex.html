@@ -1,0 +1,13 @@
+<style>
+  main { display: flex; gap: 8px; padding: 8px; }
+  video { flex: 1; object-fit: cover; }
+  #focus { flex: 2; }
+  @media (orientation: portrait) {
+    main { flex-direction: column; }
+  }
+</style>
+<main>
+  <video input="a" id="focus"/>
+  <video input="b"/>
+  <video input="c"/>
+</main>

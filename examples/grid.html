@@ -1,0 +1,17 @@
+<style>
+  .scene {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    grid-template-rows: 1fr;
+    padding: 24px;
+    gap: 24px;
+  }
+  #speaker { object-fit: cover; }
+  @media (orientation: portrait) {
+    .scene { grid-template-columns: 1fr; grid-template-rows: 2fr 1fr; }
+  }
+</style>
+<div class="scene">
+  <video input="slide" />
+  <video input="cam" id="speaker" />
+</div>
