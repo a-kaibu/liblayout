@@ -1,21 +1,26 @@
 # liblayout
 
-[![Linux CI](https://github.com/yashikota/liblayout/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/yashikota/liblayout/actions/workflows/tests.yml)
+**Automatic layout for FFmpeg.** Write one HTML/CSS template for a video wall. When the footage changes, liblayout recalculates the size and position of each clip.
 
-**Add a clip or swap a landscape shot for a portrait one.** liblayout uses CSS Flexbox to fit the clips into rows in FFmpeg.
+## Same CSS, different footage
 
-[![Four clips become five. Changing clip 02 to portrait moves clip 03 to the first row.](docs/media/orbit/reflow.webp)](docs/media/orbit/reflow.mp4)
+| Start with four clips | Add a fifth clip | Replace 02 with a portrait shot |
+| :---: | :---: | :---: |
+| ![Two clips per row](docs/media/orbit/wall-0.webp) | ![Clip 05 joins the bottom row](docs/media/orbit/wall-1.webp) | ![Clip 03 moves up next to 02](docs/media/orbit/wall-2.webp) |
+| 01 02<br>03 04 | 01 02<br>03 04 05 | 01 02 03<br>04 05 |
 
-[Watch MP4](docs/media/orbit/reflow.mp4) · [Source](docs/media/orbit/reflow.py) · [Quick start](#quick-start) · [Supported syntax](#supported-syntax) · [Installation](#installation)
+**Only clip 02 changes shape in the last example.** Its narrower frame leaves room for 03 on the first row. Clips 04 and 05 expand to fill the second row.
 
-**Watch clip 03.** Adding 05 splits the bottom row three ways. When 02 switches to portrait, 03 moves up to fill the space. All three renders use the same CSS.
+With FFmpeg's `xstack`, you specify which clips go where. With liblayout, you set the row height and gap, then let Flexbox decide where to wrap.
 
 ```css
 main { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px; }
 video { height: 248px; aspect-ratio: auto; flex-grow: 1; object-fit: cover; }
 ```
 
-The script adds one `<video>` per input. The [native filter](#native-ffmpeg-filter-experimental) reads each clip's dimensions and calculates the row breaks for each render.
+The [demo script](docs/media/orbit/reflow.py) adds one `<video>` per input. The [native FFmpeg filter](#native-ffmpeg-filter-experimental) reads the dimensions from each stream. Swapping a file requires no HTML or CSS changes.
+
+[Watch the demo](docs/media/orbit/reflow.mp4) · [Quick start](#quick-start) · [Supported syntax](#supported-syntax) · [Installation](#installation)
 
 <details>
 <summary>Change the output shape instead</summary>
