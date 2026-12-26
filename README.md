@@ -11,16 +11,14 @@ main { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px; }
 video { height: 248px; aspect-ratio: auto; flex-grow: 1; object-fit: cover; }
 ```
 
-## Make the gap 24px wide
-
-In these FFmpeg examples, you position both sides of the gap as the panels move. With liblayout, you set the gap once.
+## Lines of scene code
 
 | | Night Shift | Light Atlas | Split Screen |
 | --- | :---: | :---: | :---: |
-| FFmpeg | ![Night Shift](docs/media/ffmpeg/night-shift.webp) | ![Light Atlas](docs/media/ffmpeg/atlas.webp) | ![Split Screen](docs/media/ffmpeg/lesson.webp) |
-| At the start of the split | Left panel ends at 1027px<br>Right panel starts at 1051px | Left panel ends at 468px<br>Right panel starts at 492px | Left panel ends at 395px<br>Right panel starts at 419px |
+| FFmpeg only | ![Night Shift](docs/media/ffmpeg/night-shift.webp) | ![Light Atlas](docs/media/ffmpeg/atlas.webp) | ![Split Screen](docs/media/ffmpeg/lesson.webp) |
+| Filters + JSON | **641 lines** | **631 lines** | **133 lines** |
 | FFmpeg + liblayout | ![Night Shift](docs/media/orbit/night-shift.webp) | ![Light Atlas](docs/media/atlas.webp) | ![Split Screen](docs/media/lesson.webp) |
-| One CSS edit | `gap: 6px` → `24px` | `gap: 10px` → `24px` | `gap: 22px` → `24px` |
+| HTML + CSS | **160 lines** | **295 lines** | **43 lines** |
 
 ## Quick start
 
