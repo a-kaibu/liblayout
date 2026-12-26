@@ -11,14 +11,16 @@ main { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px; }
 video { height: 248px; aspect-ratio: auto; flex-grow: 1; object-fit: cover; }
 ```
 
-## Widen the grid gap to 24px
+## Set the space between clips to 24px
+
+In Night Shift, the first clip's right edge moves from 1057px to 1027px at the start of the cut. That's one of 16 values that change in the scene JSON. In CSS, edit `gap` once.
 
 | | Night Shift | Light Atlas | Split Screen |
 | --- | :---: | :---: | :---: |
 | FFmpeg | ![Night Shift](docs/media/ffmpeg/night-shift.webp) | ![Light Atlas](docs/media/ffmpeg/atlas.webp) | ![Split Screen](docs/media/ffmpeg/lesson.webp) |
-| JSON coordinates to update | **16** | **152** | **14** |
+| FFmpeg scene JSON | 16 values change | 152 values change | 14 values change |
 | FFmpeg + liblayout | ![Night Shift](docs/media/orbit/night-shift.webp) | ![Light Atlas](docs/media/atlas.webp) | ![Split Screen](docs/media/lesson.webp) |
-| CSS edit | `gap: 6px` → `24px` | `gap: 10px` → `24px` | `gap: 22px` → `24px` |
+| One CSS edit | `gap: 6px` → `24px` | `gap: 10px` → `24px` | `gap: 22px` → `24px` |
 
 ## Quick start
 
