@@ -1,6 +1,6 @@
 # liblayout
 
-One CSS layout adapts to different clip counts and aspect ratios in FFmpeg.
+liblayout lets you use HTML and CSS to arrange and animate video clips and text in FFmpeg.
 
 | 4 clips | 5 clips | Clip 02 in portrait |
 | :---: | :---: | :---: |
