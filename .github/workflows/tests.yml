@@ -3,9 +3,36 @@ name: Rust and FFmpeg tests
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - '**/*.md'
+    paths: &ci-paths
+      - '.github/workflows/tests.yml'
+      - '.github/workflows/actions.lock'
+      - '.gitattributes'
+      - '.cargo/config*'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain*'
+      - 'rustfmt.toml'
+      - '.rustfmt.toml'
+      - 'clippy.toml'
+      - '.clippy.toml'
+      - 'build.rs'
+      - 'src/**/*.rs'
+      - 'tools/**/*.rs'
+      - 'tests/**/*.rs'
+      - 'tests/fixtures/**'
+      - 'tests/*.regressions'
+      - 'examples/*.html'
+      - 'examples/*.json'
+      - 'examples/**/*.rs'
+      - 'fuzz/**/*.rs'
+      - 'fuzz/seeds/**'
+      - 'fuzz/*.dict'
+      - 'include/**/*.h'
+      - 'native/build.sh'
+      - 'native/*.patch'
+      - 'native/*.inc'
   pull_request:
+    paths: *ci-paths
   workflow_dispatch:
 
 concurrency:
