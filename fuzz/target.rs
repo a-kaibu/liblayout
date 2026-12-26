@@ -1,5 +1,5 @@
 //! Linked into the instrumented executable only. LLVM provides main.
-use crate::{Source, ffi::*, limits};
+use crate::{Source, ffi::*, limits, order::ll_parse_order};
 use std::{ffi::CStr, ptr, slice, sync::OnceLock};
 
 fn order(data: &[u8]) {

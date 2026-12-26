@@ -3,7 +3,7 @@ use crate::document::{Node, Props};
 use anyhow::{Result, ensure};
 
 pub const DOC_BYTES: usize = 1 << 20;
-pub const LAYERS: usize = 64;
+pub use crate::order::MAX_LAYERS as LAYERS;
 pub const DEPTH: usize = 12;
 
 pub fn check_source(s: &str) -> Result<()> {

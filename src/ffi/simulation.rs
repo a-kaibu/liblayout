@@ -17,6 +17,7 @@ enum Event {
     Compile(u32),
     MissingInput,
     BadSar,
+    ZeroWidth,
     Read,
     Close,
 }
@@ -34,18 +35,30 @@ fn schedule(seed: u64) -> BTreeMap<(u32, usize), (usize, Event)> {
             if rng.random_bool(0.5) {
                 faults.swap(0, 1);
             }
-            for action in [
+            let mut actions = vec![
                 Event::Open,
-                Event::Compile(width),
                 Event::Read,
+                Event::Compile(width),
                 faults[0],
-                Event::Compile(width + 1),
-                Event::Compile(width + 2),
-                faults[1],
+                Event::ZeroWidth,
                 Event::Read,
-                Event::Compile(width),
-                Event::Close,
-            ] {
+                Event::Compile(width + 1),
+            ];
+            // Vary both the per-client history and cross-client interleavings.
+            // Only operations on a live handle are generated.
+            if !cfg!(miri) {
+                for _ in 0..rng.random_range(1..=12) {
+                    actions.push(match rng.random_range(0..6) {
+                        0 => Event::MissingInput,
+                        1 => Event::BadSar,
+                        2 => Event::ZeroWidth,
+                        3 => Event::Read,
+                        _ => Event::Compile(rng.random_range(1..=959)),
+                    });
+                }
+            }
+            actions.extend([faults[1], Event::Compile(width), Event::Close]);
+            for action in actions {
                 // Global insertion order breaks ties without consulting wall time.
                 tick += rng.random_range(0..=7);
                 events.insert((tick, events.len()), (client, action));
@@ -97,14 +110,18 @@ impl Client {
                     self.expected_width = None;
                 }
                 Event::Read => {}
-                Event::Compile(_) | Event::MissingInput | Event::BadSar => {
+                Event::Compile(_) | Event::MissingInput | Event::BadSar | Event::ZeroWidth => {
                     let width = if let Event::Compile(w) = event {
                         Some(w)
                     } else {
                         None
                     };
                     let sources = [Source {
-                        width: width.unwrap_or(480),
+                        width: if event == Event::ZeroWidth {
+                            0
+                        } else {
+                            width.unwrap_or(480)
+                        },
                         height: 100,
                         sar_num: 1,
                         sar_den: u32::from(event != Event::BadSar),
@@ -126,6 +143,7 @@ impl Client {
                 if self.handle.is_null() { 0 } else { 2 },
                 "{context}"
             );
+            assert_eq!(ll_text_count(self.handle), 0, "{context}");
             let json = ll_scene(self.handle);
             assert_eq!(json.is_null(), self.expected_width.is_none(), "{context}");
             if let Some(width) = self.expected_width {

@@ -6,6 +6,7 @@ mod ffi;
 #[path = "../fuzz/target.rs"]
 mod fuzz_target;
 mod limits;
+mod order;
 mod paint;
 mod style;
 mod timing;

@@ -1,8 +1,9 @@
 //! Test the C calling convention and exported symbols of the shared library from Rust.
 mod common;
 use libloading::Library;
+use proptest::{prelude::*, test_runner::FileFailurePersistence};
 use std::{
-    ffi::{CStr, c_void},
+    ffi::{CStr, c_char, c_void},
     ptr::{null, null_mut},
     sync::OnceLock,
 };
@@ -46,7 +47,7 @@ fn abi_arguments_and_diagnostic_capacity() {
         let lib = library();
         let parse = symbol!(lib,ll_parse,(u32,*const u8,usize,u32,u32,u32,u32,*mut u8,usize)->Doc);
         let destroy = symbol!(lib,ll_destroy,(Doc)->());
-        let scene = symbol!(lib,ll_scene,(Doc)->*const i8);
+        let scene = symbol!(lib,ll_scene,(Doc)->*const c_char);
         let count = symbol!(lib,ll_video_count,(Doc)->u32);
         let labels = symbol!(lib,ll_text_count,(Doc)->u32);
         let compile = symbol!(lib,ll_compile,(Doc,*const Source,u32,*mut u8,usize)->i32);
@@ -115,7 +116,7 @@ fn recompilation_and_borrowed_views() {
         let lib = library();
         let parse = symbol!(lib,ll_parse,(u32,*const u8,usize,u32,u32,u32,u32,*mut u8,usize)->Doc);
         let destroy = symbol!(lib,ll_destroy,(Doc)->());
-        let scene = symbol!(lib,ll_scene,(Doc)->*const i8);
+        let scene = symbol!(lib,ll_scene,(Doc)->*const c_char);
         let count = symbol!(lib,ll_video_count,(Doc)->u32);
         let labels = symbol!(lib,ll_text_count,(Doc)->u32);
         let compile = symbol!(lib,ll_compile,(Doc,*const Source,u32,*mut u8,usize)->i32);
@@ -207,5 +208,39 @@ fn order_is_all_or_nothing() {
             assert_eq!(order(cmd.as_ptr(), cmd.len(), n, slots.as_mut_ptr()), -1);
             assert_eq!(slots, original);
         }
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        failure_persistence: Some(Box::new(FileFailurePersistence::Direct("tests/abi.regressions"))),
+        ..ProptestConfig::default()
+    })]
+
+    #[test]
+    fn permutations_commit_atomically(keys in prop::collection::vec(any::<u16>(), 2..=64)) {
+        let mut indices: Vec<u8> = (0..keys.len() as u8).collect();
+        indices.sort_by_key(|&i| keys[usize::from(i)]);
+        let mut fields: Vec<_> = indices.iter().map(|&i| {
+            if keys[usize::from(i)] % 2 == 0 { format!("{i:02}") } else { i.to_string() }
+        }).collect();
+        let valid = fields.join("|");
+        // Fail at the very last slot after a long valid prefix.
+        *fields.last_mut().unwrap() = fields[0].clone();
+        let duplicate = fields.join("|");
+        let mut out = vec![0xff; keys.len() + 2];
+        // SAFETY: each buffer is live, disjoint and large enough for this call.
+        let parse = |input: &str, out: &mut [u8]| unsafe {
+            let order = symbol!(library(),ll_parse_order,(*const u8,usize,u32,*mut u8)->i32);
+            order(input.as_ptr(), input.len(), keys.len() as u32, out[1..].as_mut_ptr())
+        };
+        prop_assert_eq!(parse(&valid, &mut out), 0);
+        prop_assert_eq!(&out[1..=keys.len()], indices.as_slice());
+        prop_assert_eq!((out[0], out[keys.len()+1]), (0xff,0xff));
+        let previous = out.clone();
+        prop_assert_eq!(parse(&duplicate, &mut out), -1);
+        prop_assert_eq!(&out, &previous);
+        prop_assert_eq!(parse(&valid, &mut out), 0);
+        prop_assert_eq!(out, previous);
     }
 }

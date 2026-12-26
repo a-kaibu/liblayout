@@ -26,6 +26,32 @@ proptest! {
     })]
 
     #[test]
+    fn animated_grid_shares_edges_and_exact_keyframe_times(
+        unit in 24u32..=512, pct in 1u32..100, duration in 1u32..=60_000,
+    ) {
+        let html = format!("<style>
+            main {{ display:grid; animation:shift {duration}ms linear }}
+            @keyframes shift {{
+                from {{ grid-template-columns:1fr 2fr }}
+                {pct}% {{ grid-template-columns:1fr 1fr }}
+                to {{ grid-template-columns:2fr 1fr }}
+            }}
+            </style><main><video input='a'/><video input='b'/></main>");
+        let w = 6 * unit;
+        let out = Compiler::parse(&html, canvas(w, 360)).unwrap().compile(&BTreeMap::new()).unwrap();
+        let layers = &out.scene["inputs"];
+        let edge = &layers[0]["dst_rect"]["x1"];
+        prop_assert_eq!(edge, &layers[1]["dst_rect"]["x0"]);
+        prop_assert_eq!(edge.as_array().unwrap().len(), 3);
+        for (i, progress) in [0, pct, 100].into_iter().enumerate() {
+            let (n, d) = fraction(&edge[i]["pts"]);
+            prop_assert_eq!(n * 100_000, d * u64::from(duration) * u64::from(progress));
+            let expected = u64::from(unit) * (2 + i as u64);
+            prop_assert_eq!(fraction(&edge[i]["value"]), (expected, u64::from(w)));
+        }
+    }
+
+    #[test]
     fn grid_tiles_content_without_crossing_gaps(
         cols in 1u32..=12, content in 144u32..=4096, gap in 0u32..=32, padding in 0u32..=32,
     ) {
