@@ -141,7 +141,14 @@ Use `.\dist\bin\ffmpeg.exe` and `.\dist\bin\layout.exe` from PowerShell. The exa
 
 Run `cargo test --locked` from the repository root. The regular tests cover the compiler, CLI, shared-library C ABI, and state transitions. They need a Japanese font. Seven FFmpeg tests run separately.
 
-[GitHub Actions](.github/workflows/tests.yml) runs on Linux for pull requests, pushes to `main`, and manual dispatches. The Rust job checks formatting, Clippy, debug and release builds, ASan, Miri, TSan, and both fuzz targets. The native job builds and runs FFmpeg under ASan with software Vulkan.
+[GitHub Actions](.github/workflows/tests.yml) runs on Linux for pull requests, pushes to `main` that change files other than Markdown, and manual dispatches. Four jobs can run in parallel.
+
+| Job | Checks |
+| --- | --- |
+| Rust checks | Formatting, Clippy, debug and release tests, stable libFuzzer smoke tests |
+| Rust sanitizers | ASan tests, both fuzz targets under ASan, TSan tests |
+| Rust Miri | Strict provenance and concurrency checks |
+| FFmpeg | Native ASan and control builds, integration and reference tests with software Vulkan |
 
 CI restores Rust dependencies per job and uses ccache for Clang. Only successful pushes to `main` save caches. The native build verifies the FFmpeg source archive on every run, including cache hits.
 
@@ -209,4 +216,4 @@ To test existing builds separately, set `LAYOUT_NATIVE` to the patched executabl
 
 ## License and distribution
 
-liblayout is [MIT licensed](LICENSE). See [input limits and security](SECURITY.md) and the [project plan](PLAN.md). The native build enables GPL components and libx264. The local Windows package collects dependency information in `dist/licenses` with [licenses.py](native/licenses.py) and [package.sh](native/package.sh). Check each dependency's license, notices, and corresponding source requirements before redistribution.
+liblayout is [MIT licensed](LICENSE). The native build enables GPL components and libx264. The local Windows package collects dependency information in `dist/licenses` with [licenses.py](native/licenses.py) and [package.sh](native/package.sh). Check each dependency's license, notices, and corresponding source requirements before redistribution.

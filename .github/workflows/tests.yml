@@ -3,6 +3,8 @@ name: Rust and FFmpeg tests
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**/*.md'
   pull_request:
   workflow_dispatch:
 
@@ -23,7 +25,11 @@ env:
 
 jobs:
   linux:
-    name: Rust tests and sanitizers (Linux)
+    name: Rust ${{ matrix.suite }} (Linux)
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [checks, sanitizers, miri]
     runs-on: ubuntu-24.04
     container: &rust-image rust:trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f
     timeout-minutes: 45
@@ -34,6 +40,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify actions.lock
+        if: matrix.suite == 'checks'
         uses: github/gh-actions-lock@verify/v0.5.1
         timeout-minutes: 3
       - &dependencies
@@ -53,25 +60,41 @@ jobs:
       - name: Prepare Rust
         timeout-minutes: 8
         run: |
-          rustup toolchain install 1.101.0 --profile minimal --component clippy,rustfmt
+          rustup toolchain install 1.101.0 --profile minimal
           rustup default 1.101.0
-          rustup toolchain install "$LAYOUT_NIGHTLY" --profile minimal --component miri,rust-src
+      - name: Install formatting and lint tools
+        if: matrix.suite == 'checks'
+        timeout-minutes: 4
+        run: rustup component add rustfmt clippy
+      - name: Install nightly for sanitizers and Miri
+        if: matrix.suite != 'checks'
+        timeout-minutes: 8
+        run: rustup toolchain install "$LAYOUT_NIGHTLY" --profile minimal --component miri,rust-src
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2.9.3
         with:
           cache-bin: false
+          key: ${{ matrix.suite }}
           env-vars: LAYOUT_NIGHTLY
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-      - name: Debug, release and AddressSanitizer
-        run: cargo layout-check --sanitize
-      - name: Miri
-        run: cargo layout-miri
-      - name: ThreadSanitizer
-        run: cargo layout-tsan
+      - name: Formatting, Clippy, debug and release tests
+        if: matrix.suite == 'checks'
+        run: cargo layout-check
       - name: Stable libFuzzer smoke test
+        if: matrix.suite == 'checks'
         run: cargo layout-fuzz --runs 1000
+      - name: AddressSanitizer
+        if: matrix.suite == 'sanitizers'
+        run: cargo layout-sanitize
       - name: AddressSanitizer with libFuzzer
+        if: matrix.suite == 'sanitizers'
         run: cargo layout-fuzz --asan --runs 10000 --seed 42
+      - name: ThreadSanitizer
+        if: matrix.suite == 'sanitizers'
+        run: cargo layout-tsan
+      - name: Miri
+        if: matrix.suite == 'miri'
+        run: cargo layout-miri
 
   native-linux:
     name: FFmpeg ASan and Vulkan (Linux)
