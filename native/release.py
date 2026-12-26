@@ -5,6 +5,7 @@ import json
 import os
 import platform
 import shutil
+import sys
 import subprocess
 import tempfile
 from pathlib import Path
@@ -63,10 +64,14 @@ def configure(target):
 def build_sdk(directory):
     os.environ["CARGO_TARGET_DIR"] = str(directory)
     subprocess.run(["cargo", "build", "--locked", "--release", "--lib", "--bin", "layout"], check=True)
-    # Only release packaging needs the extra static archive.
+    # Set the Mach-O install name at link time. Rewriting it afterwards
+    # can leave a UUID derived from the original build directory.
+    args = ["--print=native-static-libs"]
+    if sys.platform == "darwin":
+        args.append("-Clink-arg=-Wl,-install_name,@rpath/liblayout.dylib")
     result = subprocess.run([
-        "cargo", "rustc", "--locked", "--release", "--lib", "--crate-type", "staticlib",
-        "--", "--print=native-static-libs",
+        "cargo", "rustc", "--locked", "--release", "--lib", "--crate-type", "staticlib,cdylib",
+        "--", *args,
     ], stderr=subprocess.PIPE, text=True)
     print(result.stderr, flush=True)
     result.check_returncode()
@@ -108,8 +113,10 @@ def package(info, build, flags, destination):
             dest = stage / "lib" / lib
             shutil.copy2(build / ("lib" + lib), dest)
             if mac:
-                subprocess.run(["install_name_tool", "-id", "@rpath/" + lib, dest], check=True)
-                subprocess.run(["codesign", "--force", "--timestamp=none", "--sign", "-", dest], check=True)
+                if output("otool", "-D", dest).splitlines()[-1].strip() != "@rpath/" + lib:
+                    raise RuntimeError("Unexpected Mach-O install name")
+                subprocess.run(["codesign", "--force", "--timestamp=none", "--identifier",
+                                "liblayout", "--sign", "-", dest], check=True)
         collect(target, stage / "licenses", runtime_only=True)
         (stage / "REVISION").write_bytes((info["revision"] + "\n").encode("ascii"))
         return pack(stage, destination, info["epoch"], windows)
