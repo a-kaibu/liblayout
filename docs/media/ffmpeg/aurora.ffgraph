@@ -1,0 +1,6 @@
+color=black@0:s=700x198:r=30:d=3,format=rgba,
+    drawtext=fontfile='C\:/Windows/Fonts/impact.ttf':fontsize=146:fontcolor=0xffffff:x=0:y=35:text='AURORA'[text0];
+color=black@0:s=650x40:r=30:d=3,format=rgba,
+    drawtext=fontfile='C\:/Windows/Fonts/consola.ttf':fontsize=23:fontcolor=0xd7ff44:x=0:y=4:text='02   /   AUSTRALIS      17 SEP 2011'[text1];
+[0:v][1:v][text0][text1]
+libplacebo_scene=w=1280:h=600:fps=30:/scene=aurora.json[out]

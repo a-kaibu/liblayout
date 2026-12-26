@@ -1,0 +1,49 @@
+<style>
+  main { display: grid; grid-template-columns: 1fr; grid-template-rows: 1fr; }
+  video { object-fit: cover; }
+  h1, p, #bar { position: absolute; z-index: 2; }
+  h1 { width: 510px; height: 250px; top: 168px; font-size: 184px; font-family: Impact; color: #f8f8ed; }
+  #first { left: 195px; animation: rise 3s ease-in-out; }
+  #last { left: 666px; animation: fall 3s ease-in-out; color: #d7ff44; }
+  p { left: 487px; top: 425px; width: 460px; height: 35px; font-family: Consolas; font-size: 20px; animation: credit 3s ease-in-out; }
+  #bar { z-index: 4; top: 0px; height: 600px; animation: sweep 3s ease-in-out; }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(134px); }
+    16% { opacity: 1; transform: translateY(0); }
+    27% { opacity: 1; }
+    78% { opacity: 1; }
+    90% { opacity: 1; transform: translateX(-90px); }
+    to { opacity: 0; transform: translateX(-180px); }
+  }
+  @keyframes fall {
+    from { opacity: 0; transform: translateY(-140px); }
+    16% { opacity: 0.7; transform: translateY(-30px); }
+    27% { opacity: 1; }
+    78% { opacity: 1; }
+    90% { opacity: 1; transform: translateX(55px); }
+    to { opacity: 0; transform: translateX(100px); }
+  }
+  @keyframes credit {
+    from { opacity: 0; }
+    16% { opacity: 0; transform: translateY(15px); }
+    27% { opacity: 1; }
+    78% { opacity: 1; }
+    90% { opacity: 0; }
+    to { opacity: 0; }
+  }
+  @keyframes sweep {
+    from { width: 1px; opacity: 0; }
+    16% { width: 1px; opacity: 0; }
+    27% { width: 1px; opacity: 0; }
+    78% { width: 1px; opacity: 0; }
+    90% { width: 20px; opacity: 1; }
+    to { width: 1280px; opacity: 1; }
+  }
+</style>
+<main>
+  <video input="earth" />
+  <video id="bar" input="lime" />
+  <h1 id="first">NIGHT</h1>
+  <h1 id="last">SHIFT</h1>
+  <p>E A R T H   /   F R O M   I S S</p>
+</main>

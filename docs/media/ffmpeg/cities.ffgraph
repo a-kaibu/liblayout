@@ -1,0 +1,10 @@
+color=black@0:s=380x32:r=30:d=3,format=rgba,
+    drawtext=fontfile='C\:/Windows/Fonts/consola.ttf':fontsize=20:fontcolor=0x0c1117:x=0:y=4:text='01   /   WEST COAST'[text0];
+color=black@0:s=374x158:r=30:d=3,format=rgba,
+    drawtext=fontfile='C\:/Windows/Fonts/impact.ttf':fontsize=116:fontcolor=0x0c1117:x=0:y=28:text='CITY'[text1];
+color=black@0:s=374x158:r=30:d=3,format=rgba,
+    drawtext=fontfile='C\:/Windows/Fonts/impact.ttf':fontsize=116:fontcolor=0x0c1117:x=0:y=28:text='LIGHTS'[text2];
+color=black@0:s=380x32:r=30:d=3,format=rgba,
+    drawtext=fontfile='C\:/Windows/Fonts/consola.ttf':fontsize=20:fontcolor=0x0c1117:x=0:y=5:text='19 AUG 2011      ISS 028'[text3];
+[0:v][1:v][2:v][3:v][text0][text1][text2][text3]
+libplacebo_scene=w=1280:h=600:fps=30:/scene=cities.json[out]

@@ -1,0 +1,26 @@
+<style>
+  main { display: grid; grid-template-columns: 1fr; animation: reveal 3s ease-in-out; }
+  video { object-fit: cover; }
+  h1, p { position: absolute; z-index: 1; left: 52px; animation: glide 3s ease-in-out; }
+  h1 { top: 338px; width: 700px; height: 198px; font-family: Impact; font-size: 146px; }
+  p { top: 510px; width: 650px; height: 40px; font-family: Consolas; font-size: 23px; color: #d7ff44; }
+  @keyframes reveal {
+    from { grid-template-rows: 1fr 1fr; gap: 8px; }
+    20%  { grid-template-rows: 1fr 2fr; gap: 8px; }
+    36%  { grid-template-rows: 1px 1fr; gap: 0px; }
+    83%  { grid-template-rows: 1px 1fr; gap: 0px; }
+    to   { grid-template-rows: 1fr 3fr; gap: 8px; }
+  }
+  @keyframes glide {
+    from { opacity: 0; }
+    20% { opacity: 0; transform: translateX(220px); }
+    36% { opacity: 1; }
+    83% { opacity: 1; }
+    to { opacity: 0; transform: translateY(-44px); }
+  }
+</style>
+<main>
+  <video input="arc" /><video input="curtain" />
+  <h1>AURORA</h1>
+  <p>02   /   AUSTRALIS      17 SEP 2011</p>
+</main>

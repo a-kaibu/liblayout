@@ -1,0 +1,43 @@
+<style>
+  main { display: grid; grid-template-columns: 5fr 7fr; padding: 28px; gap: 22px; }
+  section { display: grid; grid-template-rows: 1fr; animation: resize 6s ease-in-out; }
+  video { object-fit: cover; }
+  div { display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+  h1 { font-family: Impact; font-size: 68px; height: 98px; }
+  p { font-family: Consolas; font-size: 22px; color: #bbbec7; height: 32px; }
+  #index { color: #8bebcf; }
+  span { font-family: Consolas; font-size: 33px; color: #fffbdc; height: 48px; }
+  #wide { animation: wide 6s ease-in-out; }
+  #equal { animation: equal 6s ease-in-out; }
+  @keyframes resize {
+    from { grid-template-columns: 2fr 1fr; }
+    25%  { grid-template-columns: 2fr 1fr; }
+    45%  { grid-template-columns: 1fr 1fr; }
+    80%  { grid-template-columns: 1fr 1fr; }
+    to   { grid-template-columns: 2fr 1fr; }
+  }
+  @keyframes wide {
+    from { opacity: 1; transform: translateX(16px); }
+    25%  { opacity: 1; transform: translateX(16px); }
+    45%  { opacity: 0.32; }
+    80%  { opacity: 0.32; }
+    to   { opacity: 1; transform: translateX(16px); }
+  }
+  @keyframes equal {
+    from { opacity: 0.32; }
+    25%  { opacity: 0.32; }
+    45%  { opacity: 1; transform: translateX(16px); }
+    80%  { opacity: 1; transform: translateX(16px); }
+    to   { opacity: 0.32; }
+  }
+</style>
+<main>
+  <div>
+    <p id="index">01  /  CSS GRID</p>
+    <h1>Split screen</h1>
+    <p>grid-template-columns:</p>
+    <span id="wide">2fr 1fr;</span>
+    <span id="equal">1fr 1fr;</span>
+  </div>
+  <section><video input="day" /><video input="night" /></section>
+</main>

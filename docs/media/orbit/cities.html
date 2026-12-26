@@ -1,0 +1,54 @@
+<style>
+  main { display: grid; grid-template-rows: 1fr; animation: split 3s ease-in-out; }
+  section { display: grid; grid-template-columns: 1fr; gap: 6px; animation: stack 3s ease-in-out; }
+  video { object-fit: cover; }
+  #card { z-index: 1; position: absolute; top: 0px; height: 600px; animation: card 3s ease-in-out; }
+  h1, p { position: absolute; color: #0c1117; left: 36px; z-index: 2; animation: caption 3s ease-in-out; }
+  h1 { font-size: 116px; font-family: Impact; width: 374px; height: 158px; }
+  p { font-size: 20px; font-family: Consolas; width: 380px; height: 32px; }
+  @keyframes split {
+    from { grid-template-columns: 1fr 1fr; gap: 6px; }
+    14% { grid-template-columns: 1fr 1fr; gap: 6px; }
+    24% { grid-template-columns: 1fr 1fr; gap: 6px; }
+    55% { grid-template-columns: 3fr 2fr; gap: 6px; }
+    67% { grid-template-columns: 3fr 2fr; gap: 6px; }
+    80% { grid-template-columns: 1fr 2fr; gap: 6px; }
+    to { grid-template-columns: 1fr 2fr; gap: 6px; }
+  }
+  @keyframes stack {
+    from { grid-template-rows: 3fr 1fr; }
+    14% { grid-template-rows: 2fr 1fr; }
+    24% { grid-template-rows: 1fr 1fr; }
+    55% { grid-template-rows: 1fr 2fr; }
+    67% { grid-template-rows: 1fr 2fr; }
+    80% { grid-template-rows: 2fr 1fr; }
+    to { grid-template-rows: 3fr 1fr; }
+  }
+  @keyframes card {
+    from { width: 1280px; }
+    14% { width: 416px; }
+    24% { width: 416px; }
+    55% { width: 416px; }
+    67% { width: 416px; }
+    80% { width: 8px; }
+    to { width: 8px; }
+  }
+  @keyframes caption {
+    from { opacity: 0; transform: translateX(150px); }
+    14% { opacity: 1; }
+    24% { opacity: 1; }
+    55% { opacity: 1; }
+    67% { opacity: 0; transform: translateY(-28px); }
+    80% { opacity: 0; }
+    to { opacity: 0; }
+  }
+</style>
+<main>
+  <video input="coast" />
+  <section><video input="lights" /><video input="clouds" /></section>
+  <video input="lime" id="card" />
+  <p style="top: 34px">01   /   WEST COAST</p>
+  <h1 style="top: 162px">CITY</h1>
+  <h1 style="top: 263px">LIGHTS</h1>
+  <p style="top: 534px">19 AUG 2011      ISS 028</p>
+</main>

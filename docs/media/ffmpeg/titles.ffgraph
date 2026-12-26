@@ -1,0 +1,8 @@
+color=black@0:s=510x250:r=30:d=3,format=rgba,
+    drawtext=fontfile='C\:/Windows/Fonts/impact.ttf':fontsize=184:fontcolor=0xf8f8ed:x=0:y=44:text='NIGHT'[text0];
+color=black@0:s=510x250:r=30:d=3,format=rgba,
+    drawtext=fontfile='C\:/Windows/Fonts/impact.ttf':fontsize=184:fontcolor=0xd7ff44:x=0:y=44:text='SHIFT'[text1];
+color=black@0:s=460x35:r=30:d=3,format=rgba,
+    drawtext=fontfile='C\:/Windows/Fonts/consola.ttf':fontsize=20:fontcolor=0xffffff:x=0:y=4:text='E A R T H   /   F R O M   I S S'[text2];
+[0:v][1:v][text0][text1][text2]
+libplacebo_scene=w=1280:h=600:fps=30:/scene=titles.json[out]

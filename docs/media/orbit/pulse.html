@@ -1,0 +1,13 @@
+<style>
+  main { display: grid; grid-template-rows: 1fr; gap: 6px; animation: cut 1500ms ease-out; }
+  video { object-fit: cover; }
+  @keyframes cut {
+    from { grid-template-columns: 10fr 1fr 1fr; }
+    31%  { grid-template-columns: 10fr 1fr 1fr; }
+    35%  { grid-template-columns: 1fr 10fr 1fr; }
+    64%  { grid-template-columns: 1fr 10fr 1fr; }
+    68%  { grid-template-columns: 1fr 1fr 10fr; }
+    to   { grid-template-columns: 1fr 1fr 10fr; }
+  }
+</style>
+<main><video input="a" /><video input="b" /><video input="c" /></main>

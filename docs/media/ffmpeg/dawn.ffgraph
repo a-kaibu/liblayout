@@ -1,0 +1,6 @@
+color=black@0:s=920x245:r=30:d=3,format=rgba,
+    drawtext=fontfile='C\:/Windows/Fonts/impact.ttf':fontsize=180:fontcolor=0xfffdf4:x=0:y=43:text='FIRST LIGHT'[text0];
+color=black@0:s=660x38:r=30:d=3,format=rgba,
+    drawtext=fontfile='C\:/Windows/Fonts/consola.ttf':fontsize=21:fontcolor=0xd7ff44:x=0:y=4:text='03   /   DAWN      FOOTAGE  NASA  ·  ISS'[text1];
+[0:v][text0][text1]
+libplacebo_scene=w=1280:h=600:fps=30:/scene=dawn.json[out]

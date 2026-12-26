@@ -1,0 +1,18 @@
+<style>
+  main { display: grid; grid-template-columns: 1fr; grid-template-rows: 1fr; }
+  video { object-fit: cover; }
+  h1, p { position: absolute; z-index: 2; animation: endcard 3s ease-in-out; }
+  h1 { top: 184px; left: 213px; width: 920px; height: 245px; font-family: Impact; font-size: 180px; color: #fffdf4; }
+  p { top: 426px; left: 411px; width: 660px; height: 38px; font-family: Consolas; font-size: 21px; color: #d7ff44; }
+  @keyframes endcard {
+    from { opacity: 0; transform: translateY(56px); }
+    23% { opacity: 1; }
+    76% { opacity: 1; }
+    to { opacity: 0; transform: translateY(-28px); }
+  }
+</style>
+<main>
+  <video input="dawn" />
+  <h1>FIRST LIGHT</h1>
+  <p>03   /   DAWN      FOOTAGE  NASA  ·  ISS</p>
+</main>
