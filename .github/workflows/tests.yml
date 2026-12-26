@@ -126,7 +126,7 @@ jobs:
         run: cargo layout-miri
 
   proofs:
-    name: Kani order proofs (Linux)
+    name: Kani proofs (Linux)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -147,6 +147,12 @@ jobs:
           cargo kani setup --use-local-bundle "$RUNNER_TEMP/$bundle"
       - name: Prove size bounds and two-slot command semantics
         run: kani verification/order.rs
+      - name: Prove timestamp conversion, scaling and comparison
+        run: kani verification/timing.rs --jobs 4 --output-format terse
+      - name: Prove canvas, rectangle and text pixel bounds
+        run: kani verification/layout.rs --jobs 4 --output-format terse
+      - name: Prove FFI publication, recovery, isolation and destruction
+        run: kani verification/ffi.rs --jobs 2 --output-format terse
 
   native-linux:
     name: FFmpeg ASan and Vulkan (Linux)

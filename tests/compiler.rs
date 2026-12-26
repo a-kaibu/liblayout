@@ -93,6 +93,32 @@ fn timing_and_shared_column() {
 }
 
 #[test]
+fn exact_timestamp_limits_reach_scene_json() {
+    let doc = "<video input='a' stop='86400.000000s' seek='86400000ms'/>";
+    let out = compile(doc, 16_384, 4_096);
+    let video = &out.scene["inputs"][0];
+    assert_eq!(video["stop_pts"], "86400000000/1000000");
+    assert_eq!(video["seek_pts"], "86400000/1000");
+    assert_eq!(video["dst_rect"]["x1"], "16384/16384");
+    assert_eq!(video["dst_rect"]["y1"], "4096/4096");
+    for stop in [
+        "86400.000001s",
+        "86400001ms",
+        "4294967295f",
+        "9223372036854775807/1",
+    ] {
+        assert_fails(&format!("<video input='a' stop='{stop}'/>"));
+    }
+    let animation =
+        include_str!("../examples/resize.html").replace("400ms", "1000000000000/1000000ms");
+    let out = compile(&animation, 960, 540);
+    assert_eq!(
+        out.scene["inputs"][0]["dst_rect"]["x1"][1]["pts"],
+        "100000000000000/100000000000"
+    );
+}
+
+#[test]
 fn upstream_sar() {
     let doc = r#"<main style="display:flex;align-items:start">
         <video input="a" style="aspect-ratio:auto;height:180px"/>

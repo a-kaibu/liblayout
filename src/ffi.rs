@@ -7,10 +7,9 @@ use std::{
     ptr, slice,
 };
 
-pub struct LLDocument {
-    compiler: Compiler,
-    data: Option<(CString, Vec<Asset>)>,
-}
+mod state;
+
+pub type LLDocument = state::Document<Compiler, (CString, Vec<Asset>)>;
 
 fn guard<T>(err: *mut c_char, capacity: usize, default: T, f: impl FnOnce() -> Result<T>) -> T {
     if capacity > 0 && !err.is_null() {
@@ -61,16 +60,13 @@ pub unsafe extern "C" fn ll_parse(
                 fps: (fps_num, fps_den),
             },
         )?;
-        Ok(Box::into_raw(Box::new(LLDocument {
-            compiler,
-            data: None,
-        })))
+        Ok(LLDocument::open(compiler))
     })
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ll_video_count(doc: *const LLDocument) -> u32 {
-    unsafe { doc.as_ref() }.map_or(0, |d| d.compiler.video_count() as u32)
+    unsafe { doc.as_ref() }.map_or(0, |d| d.compiler().video_count() as u32)
 }
 
 #[unsafe(no_mangle)]
@@ -83,24 +79,22 @@ pub unsafe extern "C" fn ll_compile(
 ) -> i32 {
     guard(err, capacity, -1, || {
         let d = unsafe { doc.as_mut() }.ok_or_else(|| anyhow::anyhow!("null scene"))?;
-        d.data = None;
-        ensure!(
-            !sources.is_null() && count as usize == d.compiler.video_count(),
-            "input count mismatch"
-        );
-        let src = unsafe { slice::from_raw_parts(sources, count as usize) };
-        let m = d
-            .compiler
-            .inputs()
-            .iter()
-            .cloned()
-            .zip(src.iter().copied())
-            .collect();
-        let output = d.compiler.compile(&m)?;
-        d.data = Some((
-            CString::new(serde_json::to_vec(&output.scene)?)?,
-            output.assets,
-        ));
+        d.compile(|compiler| -> Result<_> {
+            ensure!(
+                !sources.is_null() && count as usize == compiler.video_count(),
+                "input count mismatch"
+            );
+            let src = unsafe { slice::from_raw_parts(sources, count as usize) };
+            let m = compiler
+                .inputs()
+                .iter()
+                .cloned()
+                .zip(src.iter().copied())
+                .collect();
+            let output = compiler.compile(&m)?;
+            let scene = CString::new(serde_json::to_vec(&output.scene)?)?;
+            Ok((scene, output.assets))
+        })?;
         Ok(0)
     })
 }
@@ -108,14 +102,14 @@ pub unsafe extern "C" fn ll_compile(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ll_scene(doc: *const LLDocument) -> *const c_char {
     unsafe { doc.as_ref() }
-        .and_then(|d| d.data.as_ref())
+        .and_then(LLDocument::output)
         .map_or(ptr::null(), |v| v.0.as_ptr())
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ll_text_count(doc: *const LLDocument) -> u32 {
     unsafe { doc.as_ref() }
-        .and_then(|d| d.data.as_ref())
+        .and_then(LLDocument::output)
         .map_or(0, |v| v.1.len() as u32)
 }
 
@@ -127,7 +121,7 @@ pub unsafe extern "C" fn ll_text(
     h: *mut u32,
 ) -> *const u8 {
     let asset = unsafe { doc.as_ref() }
-        .and_then(|d| d.data.as_ref())
+        .and_then(LLDocument::output)
         .and_then(|v| v.1.get(index as usize));
     if let Some(a) = asset
         && !w.is_null()
@@ -145,9 +139,7 @@ pub unsafe extern "C" fn ll_text(
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ll_destroy(doc: *mut LLDocument) {
-    if !doc.is_null() {
-        let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(doc) })));
-    }
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe { LLDocument::destroy(doc) }));
 }
 
 #[cfg(test)]

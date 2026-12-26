@@ -1,5 +1,6 @@
 //! Compile declarative video layouts into libplacebo Scene JSON.
 #![cfg_attr(layout_fuzz, no_main)]
+mod bounds;
 mod document;
 mod ffi;
 #[cfg(layout_fuzz)]
@@ -9,6 +10,7 @@ mod limits;
 mod order;
 mod paint;
 mod style;
+mod time_math;
 mod timing;
 
 use anyhow::{Context, Result, ensure};
@@ -19,7 +21,8 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use style::{Label, Resolved};
 use taffy::prelude::*;
-use timing::{Time, track};
+use time_math::Time;
+use timing::track;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Canvas {
@@ -29,17 +32,11 @@ pub struct Canvas {
 }
 impl Canvas {
     pub fn validate(self) -> Result<Self> {
-        let (n, d) = self.fps;
         ensure!(
-            (1..=16384).contains(&self.width)
-                && (1..=16384).contains(&self.height)
-                && self.width * self.height <= 67_108_864,
+            bounds::valid_canvas(self.width, self.height),
             "invalid canvas dimensions"
         );
-        ensure!(
-            (1..=1_000_000).contains(&n) && (1..=1_000_000).contains(&d) && n >= d && n <= 240 * d,
-            "invalid frame rate"
-        );
+        ensure!(time_math::valid_rate(self.fps), "invalid frame rate");
         Ok(self)
     }
 }
@@ -75,19 +72,6 @@ struct Layer<'a> {
     node: &'a Node,
     rect: [u32; 4],
     properties: Resolved,
-}
-
-// Taffy stores positions and sizes as f32. The two ways to reach a grid
-// boundary (x + width, next_x - gap) can land on opposite sides of 0.5.
-// Use one tolerance per axis so integer gaps preserve the same tie decision.
-fn round_edge(value: f32, axis: u32) -> f32 {
-    let half = value.trunc() + 0.5;
-    let tolerance = 4.0 * f32::EPSILON * axis as f32;
-    if (value - half).abs() <= tolerance {
-        half.round()
-    } else {
-        value.round()
-    }
 }
 
 impl Compiler {
@@ -183,8 +167,8 @@ impl Compiler {
                         "{name}: resizing text during animation requires reflow"
                     );
                 }
-                total_pixels += width as u64 * height as u64;
-                ensure!(total_pixels <= 8_388_608, "text assets exceed 8 megapixels");
+                total_pixels = bounds::add_text_pixels(total_pixels, width, height)
+                    .context("text assets exceed 8 megapixels")?;
                 let rgba = painter
                     .as_mut()
                     .unwrap()
@@ -284,23 +268,18 @@ impl Compiler {
                 y += loc.y;
                 ancestor = tree.t.parent(a);
             }
-            let [l, r] = [x, x + size.width].map(|v| round_edge(v, self.canvas.width));
-            let [t, b] = [y, y + size.height].map(|v| round_edge(v, self.canvas.height));
-            ensure!(
-                l >= 0.
-                    && t >= 0.
-                    && r <= self.canvas.width as f32
-                    && b <= self.canvas.height as f32
-                    && l < r
-                    && t < b,
-                "{} input {name} at {k}%: empty or out-of-canvas rectangle ({l},{t})..({r},{b})",
-                node.location
-            );
+            let [l, r] = [x, x + size.width].map(|v| bounds::round_edge(v, self.canvas.width));
+            let [t, b] = [y, y + size.height].map(|v| bounds::round_edge(v, self.canvas.height));
+            let rect = bounds::rectangle([l, t, r, b], self.canvas.width, self.canvas.height)
+                .with_context(|| format!(
+                    "{} input {name} at {k}%: empty or out-of-canvas rectangle ({l},{t})..({r},{b})",
+                    node.location
+                ))?;
             result.insert(
                 name.clone(),
                 Layer {
                     node,
-                    rect: [l as u32, t as u32, r as u32, b as u32],
+                    rect,
                     properties: props,
                 },
             );

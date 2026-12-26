@@ -1,10 +1,8 @@
 use crate::document::{Document, Node, Props};
+use crate::time_math::{Time, UnitError, decimal_scale};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 
-/// Frame times and delays are kept as exact fractions until libplacebo reads them.
-#[derive(Clone, Copy)]
-pub struct Time(pub i64, pub i64);
 impl Time {
     pub fn parse(raw: &str, fps: (u32, u32)) -> Result<Self> {
         ensure!(
@@ -16,40 +14,29 @@ impl Time {
         );
         if let Some(n) = raw.strip_suffix('f') {
             let n: u32 = n.parse()?;
-            ensure!(
-                n as u64 * fps.1 as u64 <= 86400 * fps.0 as u64,
-                "frame index out of range"
-            );
-            return Ok(Self(n as i64 * fps.1 as i64, fps.0 as i64));
+            return Self::from_frame(n, fps).context("frame index out of range");
         }
-        let (n, mul) = if let Some(v) = raw.strip_suffix("ms") {
-            (v, 1000)
-        } else {
-            (raw.strip_suffix('s').unwrap_or(raw), 1)
-        };
+        let millis = raw.ends_with("ms");
+        let n = raw
+            .strip_suffix("ms")
+            .or_else(|| raw.strip_suffix('s'))
+            .unwrap_or(raw);
         let (num, den) = if let Some((a, b)) = n.split_once('/') {
             (a.parse::<i64>()?, b.parse::<i64>()?)
         } else if let Some((a, b)) = n.split_once('.') {
-            ensure!(
-                b.len() <= 6 && !b.is_empty(),
-                "use up to six decimal places"
-            );
-            (format!("{a}{b}").parse()?, 10_i64.pow(b.len() as u32))
+            let scale = decimal_scale(b.len()).context("use up to six decimal places")?;
+            (format!("{a}{b}").parse()?, scale)
         } else {
             (n.parse()?, 1)
         };
-        ensure!(
-            (0..=1_000_000_000_000).contains(&num) && (1..=1_000_000).contains(&den),
-            "invalid time {raw}"
-        );
-        ensure!(num <= 86400 * den * mul, "timestamp exceeds one day");
-        Ok(Self(num, den * mul))
+        match Self::from_units(num, den, millis) {
+            Ok(t) => Ok(t),
+            Err(UnitError::Invalid) => bail!("invalid time {raw}"),
+            Err(UnitError::BeyondDay) => bail!("timestamp exceeds one day"),
+        }
     }
     pub fn as_json(self) -> Value {
         json!(format!("{}/{}", self.0, self.1))
-    }
-    pub fn before(self, other: Self) -> bool {
-        self.0 as i128 * (other.1 as i128) < other.0 as i128 * self.1 as i128
     }
 }
 
@@ -155,14 +142,19 @@ impl Document {
                 easing: Value::Null,
             }]);
         };
-        Ok(offsets
+        offsets
             .into_iter()
-            .map(|pct| Step {
-                progress: pct,
-                pts: Time(d.0 * pct as i64, d.1 * 100).as_json(),
-                easing: curve.clone(),
+            .map(|pct| {
+                Ok(Step {
+                    progress: pct,
+                    pts: d
+                        .at_percent(pct)
+                        .context("invalid keyframe time")?
+                        .as_json(),
+                    easing: curve.clone(),
+                })
             })
-            .collect())
+            .collect()
     }
 
     pub fn properties(&self, n: &Node, k: u32) -> Result<Props> {
