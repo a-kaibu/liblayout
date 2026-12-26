@@ -62,18 +62,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           cache-bin: false
+          workspaces: ". -> target/sdk"
           key: ${{ matrix.target }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Build CLI and shared library, then test the C ABI
-        run: |
-          cargo build --locked --release --lib --bin layout
-          cargo test --locked --release --test abi
-      - name: Package and smoke-test the extracted CLI
+      - name: Build CLI and C SDK, test both link modes and compare a clean rebuild
         run: |
           if [[ "$RUNNER_OS" == Windows ]]; then
-            python native/release.py "$TARGET"
+            python native/release.py "$TARGET" --verify
           else
-            python3 native/release.py "$TARGET"
+            python3 native/release.py "$TARGET" --verify
           fi
       - uses: actions/upload-artifact@v7.0.2
         with:
