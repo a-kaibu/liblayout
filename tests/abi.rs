@@ -1,5 +1,6 @@
 //! Test the C calling convention and exported symbols of the shared library from Rust.
 mod common;
+use liblayout::abi::{MAX_DOC_BYTES, MAX_LAYERS, VERSION};
 use libloading::Library;
 use proptest::{prelude::*, test_runner::FileFailurePersistence};
 use std::{
@@ -56,7 +57,7 @@ fn abi_arguments_and_diagnostic_capacity() {
         assert_eq!(std::mem::offset_of!(Source, sar_den), 12);
         assert!(
             parse(
-                2,
+                VERSION ^ 1,
                 VIDEO.as_ptr(),
                 VIDEO.len(),
                 960,
@@ -68,7 +69,7 @@ fn abi_arguments_and_diagnostic_capacity() {
             )
             .is_null()
         );
-        assert!(parse(1, null(), 0, 960, 540, 25, 1, null_mut(), 0).is_null());
+        assert!(parse(VERSION, null(), 0, 960, 540, 25, 1, null_mut(), 0).is_null());
         assert!(scene(null_mut()).is_null());
         assert_eq!((count(null_mut()), labels(null_mut())), (0, 0));
         assert!(text(null_mut(), 0, null_mut(), null_mut()).is_null());
@@ -78,13 +79,13 @@ fn abi_arguments_and_diagnostic_capacity() {
             b"<".as_slice(),
             b"\xff",
             b"<video input='a'/>\0",
-            &vec![0; 1_048_577],
+            &vec![0; MAX_DOC_BYTES + 1],
         ] {
             for cap in 0..=128 {
                 let mut err = [0xffu8; 130];
                 assert!(
                     parse(
-                        1,
+                        VERSION,
                         invalid.as_ptr(),
                         invalid.len(),
                         960,
@@ -121,8 +122,19 @@ fn recompilation_and_borrowed_views() {
         let labels = symbol!(lib,ll_text_count,(Doc)->u32);
         let compile = symbol!(lib,ll_compile,(Doc,*const Source,u32,*mut u8,usize)->i32);
         let text = symbol!(lib,ll_text,(Doc,u32,*mut u32,*mut u32)->*const u8);
-        let open =
-            |data: &[u8]| parse(1, data.as_ptr(), data.len(), 960, 540, 25, 1, null_mut(), 0);
+        let open = |data: &[u8]| {
+            parse(
+                VERSION,
+                data.as_ptr(),
+                data.len(),
+                960,
+                540,
+                25,
+                1,
+                null_mut(),
+                0,
+            )
+        };
         for _ in 0..500 {
             let doc = open(VIDEO);
             assert!(!doc.is_null() && count(doc) == 1 && scene(doc).is_null());
@@ -176,10 +188,10 @@ fn order_is_all_or_nothing() {
     unsafe {
         let lib = library();
         let order = symbol!(lib,ll_parse_order,(*const u8,usize,u32,*mut u8)->i32);
-        let mut slots = [0xff; 65];
+        let mut slots = [0xff; MAX_LAYERS + 1];
         assert_eq!(order(null(), 0, 1, slots.as_mut_ptr()), -1);
         assert_eq!(order(b"0".as_ptr(), 1, 1, null_mut()), -1);
-        for count in 1..=64 {
+        for count in 1..=MAX_LAYERS as u32 {
             let cmd = (0..count)
                 .rev()
                 .map(|i| i.to_string())
@@ -202,7 +214,7 @@ fn order_is_all_or_nothing() {
             ("0|1|2", 2),
             ("0\0", 1),
             ("0", 0),
-            ("0", 65),
+            ("0", MAX_LAYERS as u32 + 1),
             ("999", 1),
         ] {
             assert_eq!(order(cmd.as_ptr(), cmd.len(), n, slots.as_mut_ptr()), -1);
@@ -218,7 +230,7 @@ proptest! {
     })]
 
     #[test]
-    fn permutations_commit_atomically(keys in prop::collection::vec(any::<u16>(), 2..=64)) {
+    fn permutations_commit_atomically(keys in prop::collection::vec(any::<u16>(), 2..=MAX_LAYERS)) {
         let mut indices: Vec<u8> = (0..keys.len() as u8).collect();
         indices.sort_by_key(|&i| keys[usize::from(i)]);
         let mut fields: Vec<_> = indices.iter().map(|&i| {

@@ -95,7 +95,9 @@ fn main() -> Result<()> {
         Box::new(fs::File::open(&scene).with_context(|| scene.display().to_string())?)
     };
     let mut source = String::new();
-    input.take(1_048_577).read_to_string(&mut source)?;
+    input
+        .take(liblayout::abi::MAX_DOC_BYTES as u64 + 1)
+        .read_to_string(&mut source)?;
     let compiler = Compiler::parse(&source, Canvas { width, height, fps })?;
     let out = compiler.compile(&metadata)?;
     eprintln!(

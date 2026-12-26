@@ -1,37 +1,35 @@
-//! Ownership and publication of one C document's compiled output.
-//! Only the compiler and its payload are abstracted in the Kani harness.
-pub struct Document<C, V> {
-    compiler: C,
-    published: Option<V>,
+use super::{Compiled, Compiler, Result};
+
+pub struct LLDocument {
+    pub(super) compiler: Compiler,
+    output: Option<Compiled>,
 }
 
-impl<C, V> Document<C, V> {
-    pub fn open(compiler: C) -> *mut Self {
+impl LLDocument {
+    pub(super) fn open(compiler: Compiler) -> *mut Self {
         Box::into_raw(Box::new(Self {
             compiler,
-            published: None,
+            output: None,
         }))
     }
 
-    pub fn compiler(&self) -> &C {
-        &self.compiler
+    pub(super) fn output(&self) -> Option<&Compiled> {
+        self.output.as_ref()
     }
 
-    pub fn output(&self) -> Option<&V> {
-        self.published.as_ref()
-    }
-
-    pub fn compile<E>(&mut self, build: impl FnOnce(&C) -> Result<V, E>) -> Result<(), E> {
-        // Invalidate even if validation fails or build unwinds. Scene and
-        // text assets are published together only after serialization succeeds.
-        self.published = None;
-        self.published = Some(build(&self.compiler)?);
+    pub(super) fn compile(
+        &mut self,
+        build: impl FnOnce(&Compiler) -> Result<Compiled>,
+    ) -> Result<()> {
+        // Invalidate borrowed views before validation, even if the build fails or unwinds.
+        self.output = None;
+        self.output = Some(build(&self.compiler)?);
         Ok(())
     }
 
     /// # Safety
     /// Pass null or an exclusive, live pointer from open exactly once.
-    pub unsafe fn destroy(doc: *mut Self) {
+    pub(super) unsafe fn destroy(doc: *mut Self) {
         if !doc.is_null() {
             // SAFETY: the caller gives back ownership of this allocation.
             drop(unsafe { Box::from_raw(doc) });

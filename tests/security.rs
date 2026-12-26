@@ -1,5 +1,8 @@
 //! Regression tests for this project's document limits, CLI and error handling.
-use liblayout::{Canvas, Compiler};
+use liblayout::{
+    Canvas, Compiler,
+    abi::{MAX_DOC_BYTES, MAX_LAYERS},
+};
 use std::{collections::BTreeMap, fs, process::Command};
 
 fn canvas() -> Canvas {
@@ -22,7 +25,12 @@ fn reject(doc: &str) {
 
 #[test]
 fn bounds_before_layout() {
-    reject(&" ".repeat(1_048_577));
+    // Leading BOM and trailing whitespace count towards the raw byte limit.
+    let mut source = String::from("\u{feff}<video input='v'/>");
+    source.push_str(&" ".repeat(MAX_DOC_BYTES - source.len()));
+    assert!(Compiler::parse(&source, canvas()).is_ok());
+    source.push(' ');
+    assert!(Compiler::parse(&source, canvas()).is_err());
     reject(&format!(
         "{}<video input='x'/>{}",
         "<div>".repeat(12),
@@ -34,12 +42,16 @@ fn bounds_before_layout() {
         r#"{"input":"x"}"#,
         "]}".repeat(12)
     ));
-    reject(&format!(
-        "<div>{}</div>",
-        (0..65)
-            .map(|i| format!("<video input='v{i}'/>"))
-            .collect::<String>()
-    ));
+    let layers = |n| {
+        format!(
+            "<div>{}</div>",
+            (0..n)
+                .map(|i| format!("<video input='v{i}'/>"))
+                .collect::<String>()
+        )
+    };
+    assert!(Compiler::parse(&layers(MAX_LAYERS), canvas()).is_ok());
+    assert!(Compiler::parse(&layers(MAX_LAYERS + 1), canvas()).is_err());
     reject(&format!(
         "<main><video input='v'/><p>{}</p></main>",
         "a".repeat(4097)
@@ -140,7 +152,7 @@ fn invalid_outputs_do_not_replace_files() {
         b"<script/>".as_slice(),
         &[0xff],
         b"{",
-        &vec![b' '; 1_048_577],
+        &vec![b' '; MAX_DOC_BYTES + 1],
     ] {
         fs::write(path("in.html"), bytes).unwrap();
         let result = run("a.json");

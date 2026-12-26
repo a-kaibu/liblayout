@@ -64,7 +64,7 @@ fn document(data: &[u8]) {
     // before attempting the next compile, which invalidates those views.
     unsafe {
         let doc = ll_parse(
-            1,
+            crate::abi::VERSION,
             data.as_ptr().cast(),
             data.len(),
             960,

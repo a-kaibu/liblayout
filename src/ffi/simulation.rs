@@ -92,7 +92,7 @@ impl Client {
                 Event::Open => {
                     assert!(self.handle.is_null(), "{context}");
                     self.handle = ll_parse(
-                        1,
+                        crate::abi::VERSION,
                         SCENE.as_ptr().cast(),
                         SCENE.len(),
                         960,

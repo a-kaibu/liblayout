@@ -466,7 +466,10 @@ fn updates_and_errors() {
     for (invalid, message) in [
         (b"<video input='x'/>\0hidden".as_slice(), "layout parse"),
         (b"\xff", "layout parse"),
-        (&vec![b' '; 1_048_577], "Invalid scene size"),
+        (
+            &vec![b' '; liblayout::abi::MAX_DOC_BYTES + 1],
+            "Invalid scene size",
+        ),
         (b"<script/>", "layout parse"),
         (b"<video input='a' style='bad:1'/>", "layout resolve"),
     ] {

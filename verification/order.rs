@@ -1,4 +1,7 @@
-//! Run with `kani verification/order.rs` on Linux x86_64.
+//! Use the same generated constants as Cargo. See verification/README.md.
+mod abi {
+    include!(concat!(env!("OUT_DIR"), "/abi.rs"));
+}
 #[path = "../src/order.rs"]
 mod order;
 

@@ -146,7 +146,11 @@ jobs:
           echo "$KANI_SHA256  $RUNNER_TEMP/$bundle" | sha256sum -c -
           cargo kani setup --use-local-bundle "$RUNNER_TEMP/$bundle"
       - name: Prove size bounds and two-slot command semantics
-        run: kani verification/order.rs
+        run: |
+          export OUT_DIR="$RUNNER_TEMP"
+          rustc --edition 2024 build.rs -o "$OUT_DIR/generate-abi"
+          "$OUT_DIR/generate-abi"
+          kani verification/order.rs
       - name: Prove timestamp conversion, scaling and comparison
         run: kani verification/timing.rs --jobs 4 --output-format terse
       - name: Prove canvas, rectangle and text pixel bounds

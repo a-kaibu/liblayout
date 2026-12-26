@@ -7,6 +7,7 @@
 extern "C" {
 #endif
 
+/* Source of truth for Rust and C. Use decimal literals here (see build.rs). */
 #define LL_ABI 1
 #define LL_MAX_LAYERS 64
 #define LL_MAX_DOC 1048576u

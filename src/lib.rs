@@ -1,5 +1,9 @@
 //! Compile declarative video layouts into libplacebo Scene JSON.
 #![cfg_attr(layout_fuzz, no_main)]
+/// ABI version and input limits from include/liblayout.h.
+pub mod abi {
+    include!(concat!(env!("OUT_DIR"), "/abi.rs"));
+}
 mod bounds;
 mod document;
 mod ffi;

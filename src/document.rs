@@ -29,9 +29,7 @@ pub struct Document {
 
 impl Document {
     pub fn parse(source: &str, canvas: Canvas) -> Result<Self> {
-        ensure!(source.len() <= 1_048_576, "scene exceeds 1 MiB");
-        let s = source.trim_start_matches('\u{feff}').trim();
-        limits::check_source(s)?;
+        let s = limits::check_source(source)?;
         let mut sheet = Sheet::default();
         let mut root = if s.starts_with('{') {
             serde_json::from_str(s).context("invalid scene JSON")?
@@ -75,7 +73,11 @@ impl Document {
         let videos = video.len();
         ensure!(videos > 0, "scene needs at least one video");
         video.extend(text);
-        ensure!(video.len() <= limits::LAYERS, "maximum 64 layers");
+        ensure!(
+            video.len() <= limits::LAYERS,
+            "maximum {} layers",
+            limits::LAYERS
+        );
         Ok(Self {
             root,
             keys: sheet.keys,

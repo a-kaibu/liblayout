@@ -2,12 +2,13 @@
 use crate::document::{Node, Props};
 use anyhow::{Result, ensure};
 
-pub const DOC_BYTES: usize = 1 << 20;
-pub use crate::order::MAX_LAYERS as LAYERS;
+pub use crate::abi::{MAX_DOC_BYTES as DOC_BYTES, MAX_LAYERS as LAYERS};
 pub const DEPTH: usize = 12;
 
-pub fn check_source(s: &str) -> Result<()> {
-    ensure!(s.len() <= DOC_BYTES, "scene exceeds 1 MiB");
+pub fn check_source(source: &str) -> Result<&str> {
+    // Count bytes before stripping the BOM or whitespace.
+    ensure!(source.len() <= DOC_BYTES, "scene exceeds {DOC_BYTES} bytes");
+    let s = source.trim_start_matches('\u{feff}').trim();
     ensure!(!s.contains('\0'), "embedded NUL");
     // Bound recursive serde calls even before the typed tree is validated.
     if s.starts_with('{') {
@@ -26,7 +27,7 @@ pub fn check_source(s: &str) -> Result<()> {
             }
         }
     }
-    Ok(())
+    Ok(s)
 }
 
 pub fn props(p: &Props) -> Result<usize> {

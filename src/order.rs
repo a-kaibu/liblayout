@@ -1,7 +1,6 @@
 //! Shared by the C ABI and the standalone Kani harness.
+use crate::abi::MAX_LAYERS;
 use std::{ffi::c_char, ptr, slice};
-
-pub const MAX_LAYERS: usize = 64;
 
 pub(crate) fn valid_size(len: usize, count: usize) -> bool {
     (1..=MAX_LAYERS).contains(&count) && (2 * count - 1..=3 * count - 1).contains(&len)

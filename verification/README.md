@@ -3,6 +3,9 @@
 These harnesses import the implementation from `src/`. Run from the repository root with the Kani version pinned in [Linux CI](../.github/workflows/tests.yml).
 
 ```sh
+export OUT_DIR="$(mktemp -d)"
+rustc --edition 2024 build.rs -o "$OUT_DIR/generate-abi"
+"$OUT_DIR/generate-abi"
 for suite in order timing layout ffi; do
     kani "verification/$suite.rs" --jobs 4 --output-format terse || exit 1
 done
