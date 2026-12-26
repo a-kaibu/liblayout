@@ -2,11 +2,23 @@
 
 [![Linux CI](https://github.com/yashikota/liblayout/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/yashikota/liblayout/actions/workflows/tests.yml)
 
-**Edit once. Render landscape and portrait with FFmpeg.** liblayout turns HTML and CSS into an FFmpeg scene. Each title follows its clip as the layout changes.
+**Add a clip or swap a landscape shot for a portrait one.** liblayout uses CSS Flexbox to fit the clips into rows in FFmpeg.
 
-[Quick start](#quick-start) · [Supported syntax](#supported-syntax) · [Installation](#installation) · [Native filter](#native-ffmpeg-filter-experimental)
+[![Four clips become five. Changing clip 02 to portrait moves clip 03 to the first row.](docs/media/orbit/reflow.webp)](docs/media/orbit/reflow.mp4)
 
-## One edit, both formats
+[Watch MP4](docs/media/orbit/reflow.mp4) · [Source](docs/media/orbit/reflow.py) · [Quick start](#quick-start) · [Supported syntax](#supported-syntax) · [Installation](#installation)
+
+**Watch clip 03.** Adding 05 splits the bottom row three ways. When 02 switches to portrait, 03 moves up to fill the space. All three renders use the same CSS.
+
+```css
+main { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px; }
+video { height: 248px; aspect-ratio: auto; flex-grow: 1; object-fit: cover; }
+```
+
+The script adds one `<video>` per input. The [native filter](#native-ffmpeg-filter-experimental) reads each clip's dimensions and calculates the row breaks for each render.
+
+<details>
+<summary>Change the output shape instead</summary>
 
 ![The same three clips expand in sync across landscape and portrait exports](docs/media/formats.webp)
 
@@ -14,16 +26,7 @@
 
 The same HTML lays out three clips in columns for landscape and rows for portrait. Each clip and its title share a grid cell.
 
-**"Move every title 10px to the right in both versions."** Change one shared CSS rule and render both sizes again.
-
-```diff
-- margin: 0px 0px 16px 22px;
-+ margin: 0px 0px 16px 32px;
-```
-
-All three titles follow their panels with the new spacing. The clips and animation timing stay untouched.
-
-In [Night Shift](docs/media/orbit/pulse.html), changing `gap: 6px` to `gap: 40px` updates **16 keyframe values** in the [equivalent FFmpeg scene](docs/media/ffmpeg/pulse.json).
+</details>
 
 ## Examples
 
@@ -265,4 +268,4 @@ The `layout` filter must be enabled when building FFmpeg. Installing the CLI alo
 
 ---
 
-Night Shift features ISS photography courtesy of NASA.
+ISS photography courtesy of NASA.
