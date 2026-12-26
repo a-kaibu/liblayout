@@ -4,6 +4,12 @@
 
 Arrange and animate FFmpeg video streams with CSS Grid or Flexbox. Write scenes in HTML/CSS or [JSON](examples/grid.json).
 
+## Binaries
+
+[Releases](https://github.com/yashikota/liblayout/releases) target Linux (glibc), macOS and Windows (MSVC), each on x86_64 and ARM64. Verify the archive against `SHA256SUMS` and run `bin/layout` (`bin/layout.exe` on Windows). Each archive includes the shared library, C header, examples and licenses. Install FFmpeg separately. Linux also needs Fontconfig.
+
+The [release workflow](.github/workflows/release.yml) builds downloadable artifacts on manual runs. Pushing a tag matching the Cargo version, such as `v0.1.0`, publishes the assets after the Linux tests and all six builds pass. Prerelease versions must match the manifest too.
+
 ## Quick start
 
 Compile [resize.html](examples/resize.html) with Rust. It animates two videos from a 2:1 split to equal widths in 400 ms.
