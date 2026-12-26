@@ -2,21 +2,39 @@
 
 [![Linux CI](https://github.com/yashikota/liblayout/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/yashikota/liblayout/actions/workflows/tests.yml)
 
-**Write the layout once. Let FFmpeg render it at different sizes.** liblayout turns HTML/CSS or [JSON](examples/grid.json) into a `libplacebo_scene` graph. Describe how clips share space and where captions belong. The compiler calculates the rectangles at each keyframe.
+**Edit once. Render landscape and portrait with FFmpeg.** liblayout turns HTML and CSS into an FFmpeg scene. Each title follows its clip as the layout changes.
 
 [Quick start](#quick-start) · [Supported syntax](#supported-syntax) · [Installation](#installation) · [Native filter](#native-ffmpeg-filter-experimental)
 
+## One edit, both formats
+
+![The same three clips expand in sync across landscape and portrait exports](docs/media/formats.webp)
+
+[Landscape MP4](docs/media/triptych.mp4) · [Portrait MP4](docs/media/portrait.mp4) · [One HTML file](docs/media/triptych.html)
+
+The same HTML lays out three clips in columns for landscape and rows for portrait. Each clip and its title share a grid cell.
+
+**"Move every title 10px to the right in both versions."** Change one shared CSS rule and render both sizes again.
+
+```diff
+- margin: 0px 0px 16px 22px;
++ margin: 0px 0px 16px 32px;
+```
+
+All three titles follow their panels with the new spacing. The clips and animation timing stay untouched.
+
+In [Night Shift](docs/media/orbit/pulse.html), changing `gap: 6px` to `gap: 40px` updates **16 keyframe values** in the [equivalent FFmpeg scene](docs/media/ffmpeg/pulse.json).
+
 ## Examples
 
-Night Shift features ISS photography courtesy of NASA.
-
-Each column shows the same edit rendered twice. Open a preview for the full MP4. The code under each video shows the same keyframe in both versions.
+<details>
+<summary>Compare three edits with and without liblayout</summary>
 
 <table>
 <tr>
-<th width="33%">01 · Night Shift<br>15s · Trailer</th>
-<th width="33%">02 · Light Atlas<br>12s · Picture in picture</th>
-<th width="33%">03 · Split Screen<br>6s · Code tutorial</th>
+<th width="33%">Night Shift</th>
+<th width="33%">Light Atlas</th>
+<th width="33%">Split Screen</th>
 </tr>
 <tr>
 <td><a href="docs/media/ffmpeg/night-shift.mp4"><img src="docs/media/ffmpeg/night-shift.webp" alt="Night Shift with FFmpeg only"><br>FFmpeg only · MP4</a></td>
@@ -64,18 +82,15 @@ Each column shows the same edit rendered twice. Open a preview for the full MP4.
 </tr>
 </table>
 
-**Read the first column.** At 35% of a 1.5-second cut, the first shot ends at pixel 106. The FFmpeg scene sets that edge at 525 ms and starts the next shot at pixel 112. In CSS, `gap: 6px` and the three column weights determine both edges. Change the gap once and the compiler updates every shot.
+</details>
 
 <details>
-<summary>How we matched the renders and how to run the FFmpeg-only versions</summary>
+<summary>FFmpeg commands</summary>
 
-Both versions use the same footage, cuts, easing, resolution, frame rate and duration. The [shared Python script](docs/media/orbit/render.py) for Night Shift assembles the shots and synthesizes the same sound effects for both versions.
-
-The FFmpeg-only renders use an unmodified FFmpeg build with `libplacebo_scene`, Vulkan and `drawtext`. The [graphs and scene files](docs/media/ffmpeg) specify the rectangles and text layers directly. The liblayout renders use the CLI for Night Shift and the native filter for the other two. Text rasterization and pixel rounding can differ. We compared all 900 frame pairs and verified that the decoded trailer audio matches.
-
-Run these commands from the repository root. The graphs use Windows font paths. Adjust `fontfile` in the `.ffgraph` files on other systems. For Night Shift, download the two clips listed in the rebuild instructions below first.
+Use FFmpeg with `libplacebo_scene`, Vulkan and `drawtext`. Adjust the Windows font paths in the [filter graphs](docs/media/ffmpeg) if needed.
 
 ```sh
+# Night Shift requires the NASA clips listed below.
 python3 docs/media/orbit/render.py --ffmpeg-only footage night-shift-ffmpeg.mp4
 
 cd docs/media/ffmpeg
@@ -88,59 +103,6 @@ ffmpeg -stream_loop 1 -i ../day.mp4 -stream_loop 1 -i ../night.mp4 \
   -/filter_complex lesson.ffgraph -map "[out]" \
   -c:v libx264 -pix_fmt yuv420p -movflags +faststart lesson-rebuilt.mp4
 ```
-
-</details>
-
-## What does liblayout add to FFmpeg?
-
-FFmpeg can render all three edits. For a fixed split with two equal-height videos, `hstack` is enough. The extra work starts when the split moves, captions have to follow the clips, and you need both landscape and portrait exports.
-
-**Try one change.** In [this three-panel scene](docs/media/triptych.html), each clip expands in turn. Change `gap: 12px` to `gap: 24px`. At 960×540 the middle clip moves **left** at the start and **right** when it expands. Its title stays 22 pixels inside the clip at every keyframe.
-
-| Horizontal position | 12px gap | 24px gap |
-| --- | ---: | ---: |
-| Middle clip at the start | 571px | 569px |
-| Its title | 593px | 591px |
-| Middle clip at 33% | 206px | 214px |
-| Its title | 228px | 236px |
-
-The title and video share a grid cell. Their relationship is defined once.
-
-```css
-section { display: grid; grid-template-columns: 1fr; grid-template-rows: 1fr; }
-video, h1 { grid-column: 1; grid-row: 1; }
-h1 { align-self: end; margin: 0px 0px 16px 22px; z-index: 1; }
-```
-
-**Now export a vertical version.** The same file uses an orientation query to switch from animated columns to animated rows. The clips, captions and timing are shared. Change only the output dimensions when rendering.
-
-![The same three clips expand in sync across landscape and portrait exports](docs/media/formats.webp)
-
-[Landscape MP4](docs/media/triptych.mp4) · [Portrait MP4](docs/media/portrait.mp4) · [One HTML file](docs/media/triptych.html)
-
-<details>
-<summary>Compare the same 400 ms resize in FFmpeg and CSS</summary>
-
-For the [quick start](#quick-start) below, a 960px canvas starts with a 640px left panel and ends with a 480px one. This [handwritten FFmpeg graph](tests/fixtures/resize.ffgraph) uses the `libplacebo` filter to calculate each input's position and width from the output time.
-
-```text
-[slide][cam]libplacebo=inputs=2:w=960:h=540:fps=25:
-    pos_x='idx*(640-160*min(ot/0.4,1))':pos_y=0:
-    pos_w='if(idx,320+160*min(ot/0.4,1),640-160*min(ot/0.4,1))':
-    pos_h=540:fit_mode=cover:format=yuv420p[composed]
-```
-
-With liblayout, specify the ratios and duration. Doubling the canvas width changes the divider's path from 640 → 480 to 1280 → 960. The CSS stays the same.
-
-```css
-main { display: grid; animation: resize 400ms linear; }
-@keyframes resize {
-  from { grid-template-columns: 2fr 1fr; }
-  to   { grid-template-columns: 1fr 1fr; }
-}
-```
-
-You can also write FFmpeg expressions that depend on the canvas size, or write the scene JSON directly. liblayout handles Grid and Flexbox layout, text shaping and keyframe generation. FFmpeg handles trimming, compositing, audio and encoding.
 
 </details>
 
@@ -300,3 +262,7 @@ ffmpeg -stream_loop 3 -i docs/media/day.mp4 \
 ```
 
 The `layout` filter must be enabled when building FFmpeg. Installing the CLI alone leaves your existing FFmpeg unchanged.
+
+---
+
+Night Shift features ISS photography courtesy of NASA.
