@@ -120,7 +120,7 @@ FFmpeg 側は [configure](https://github.com/FFmpeg/FFmpeg/blob/5545e6cd2054927c
 - HTML は整形式の断片、CSS は配置と補間に必要な範囲に限定する。文字は Parley で組版し、Swash で透過画像にする。JSON 版は PNG を追加の入力にし、ネイティブ版は画像をメモリで受け渡す。
 - 動的な変更はキーフレームと `order` コマンドによる枠の入れ替えに対応する。入力数の変更や任意の文書の差し替えは対象外。
 - ネイティブ版の `/scene=` はファイルの長さを保持するバイナリ AVOption として実装した。初期化時にパッド数を決め、配置は上流の寸法確定後に解決する。
-- [自動検証](tools/check.rs) は Rust、C ABI、GPU での比較を含む。Windows と Linux で [libFuzzer](SECURITY.md#ファジング)、[Rust の ASan と Miri](SECURITY.md#サニタイザー) を実行できる。Linux は TSan とリーク検査にも対応。Windows と Linux の CI で FFmpeg の C 側にも ASan を適用し、実際に映像を合成して比較する。バイナリ配布前に他の GPU 環境と同梱物を検証する。
+- [自動検証](tools/check.rs) は Rust、C ABI、GPU での比較を含む。Windows と Linux で [libFuzzer](SECURITY.md#ファジング)、[Rust の ASan と Miri](SECURITY.md#サニタイザー) を実行できる。Linux は TSan とリーク検査にも対応。Linux の CI で FFmpeg の C 側にも ASan を適用し、実際に映像を合成して比較する。バイナリ配布前に他の GPU 環境と同梱物を検証する。
 
 ### 工程0の確認手順
 

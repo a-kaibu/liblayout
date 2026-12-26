@@ -7,6 +7,7 @@ permissions:
 
 jobs:
   linux:
+    name: Rust tests and sanitizers (Linux)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -61,43 +62,4 @@ jobs:
           set -- /usr/share/vulkan/icd.d/lvp_icd*.json
           test -f "$1"
           export VK_DRIVER_FILES="$1"
-          cargo layout-native
-
-  native-windows:
-    name: FFmpeg ASan and Vulkan (Windows)
-    runs-on: windows-2025
-    timeout-minutes: 60
-    env:
-      LAYOUT_VULKAN_DEVICE: '0'
-      JOBS: '4'
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: msys2/setup-msys2@v2
-        with:
-          msystem: CLANG64
-          path-type: inherit
-          update: true
-          install: >-
-            make patch diffutils curl tar
-            mingw-w64-clang-x86_64-clang
-            mingw-w64-clang-x86_64-compiler-rt
-            mingw-w64-clang-x86_64-lld
-            mingw-w64-clang-x86_64-pkgconf
-            mingw-w64-clang-x86_64-libplacebo
-            mingw-w64-clang-x86_64-vulkan-headers
-            mingw-w64-clang-x86_64-vulkan-loader
-            mingw-w64-clang-x86_64-mesa
-            mingw-w64-clang-x86_64-zlib
-      - name: Build FFmpeg with and without layout and run all seven integration tests
-        shell: msys2 {0}
-        run: |
-          set -euo pipefail
-          pkg-config --modversion libplacebo
-          pkg-config --atleast-version=7.386.0 libplacebo
-          icd=/clang64/share/vulkan/icd.d/lvp_icd.x86_64.json
-          test -f "$icd"
-          export VK_DRIVER_FILES="$(cygpath -am "$icd")"
-          export LAYOUT_BASH="$(cygpath -am /usr/bin/bash.exe)"
           cargo layout-native

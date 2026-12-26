@@ -94,7 +94,7 @@ cargo layout-check --sanitize --miri --tsan
 cargo layout-fuzz --asan --runs 10000
 ```
 
-[CI](.github/workflows/tests.yml) は Linux で Rust の検査を行い、Linux と Windows の両方で FFmpeg をビルドして統合テストを実行する。Windows では `cargo layout-check --sanitize --miri` を使う。既存の nightly には `rustup component add --toolchain nightly miri rust-src` で追加できる。Windows の ASan には Visual Studio Installer の C++ AddressSanitizer と Rust nightly が必要。ファジングには C++ の libFuzzer も追加する。
+[CI](.github/workflows/tests.yml) は Linux 上で Rust の検査と FFmpeg のビルド・統合テストを実行する。Windows では `cargo layout-check --sanitize --miri` を使う。既存の nightly には `rustup component add --toolchain nightly miri rust-src` で追加できる。Windows の ASan には Visual Studio Installer の C++ AddressSanitizer と Rust nightly が必要。ファジングには C++ の libFuzzer も追加する。
 
 ### テスト
 
@@ -124,7 +124,7 @@ cargo layout-fuzz --asan --runs 10000
 
 [専用ランナー](tools/native.rs) は `cargo layout-native` で起動する。FFmpeg のソースを SHA-256 で照合し、`build/asan` に Clang ASan 付きの `layout` 有効版、`build/control` に無効版を作成する。後者は既存フィルターの比較にも使う。どちらもテスト用の最小構成で、配布用の `dist` を使わない。
 
-Clang と compiler-rt、Vulkan、libplacebo（compositor API 付き 7.386.0 以上）、zlib、make、patch、pkg-config、curl、tar と日本語フォントが必要。Linux では物理 GPU または Mesa Lavapipe を利用できる。[CI 設定](.github/workflows/tests.yml) に両 OS の依存パッケージを記載している。
+Clang と compiler-rt、Vulkan、libplacebo（compositor API 付き 7.386.0 以上）、zlib、make、patch、pkg-config、curl、tar と日本語フォントが必要。Linux では物理 GPU または Mesa Lavapipe を利用できる。[CI 設定](.github/workflows/tests.yml) に Linux の依存パッケージを記載している。
 
 ```sh
 # Linux + Lavapipe
@@ -133,7 +133,7 @@ export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -pr
 cargo layout-native
 ```
 
-Windows は MSYS2 **CLANG64** のシェルで Rust MSVC の Cargo を PATH に含めて実行する。通常配布用の UCRT64 とはコンパイラと ASan ランタイムが異なる。
+Windows でローカル実行する場合は MSYS2 **CLANG64** のシェルで Rust MSVC の Cargo を PATH に含めて実行する。通常配布用の UCRT64 とはコンパイラと ASan ランタイムが異なる。
 
 ```sh
 export LAYOUT_BASH="$(cygpath -am /usr/bin/bash.exe)"
