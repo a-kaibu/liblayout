@@ -25,7 +25,7 @@ fn assert_fails(doc: &str) {
 }
 #[test]
 fn reference_grid() {
-    let expected: Value = serde_json::from_str(include_str!("../research/scene.json")).unwrap();
+    let expected: Value = serde_json::from_str(include_str!("fixtures/scene.json")).unwrap();
     for doc in [
         include_str!("../examples/grid.json"),
         include_str!("../examples/grid.html"),

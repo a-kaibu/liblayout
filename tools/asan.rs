@@ -55,7 +55,8 @@ pub fn runtime(cmd: &mut Command) -> Result<()> {
 
 pub fn nightly() -> Command {
     let mut cmd = Command::new("rustup");
-    cmd.args(["run", "nightly", "cargo"])
+    let toolchain = std::env::var("LAYOUT_NIGHTLY").unwrap_or_else(|_| "nightly".into());
+    cmd.args(["run", &toolchain, "cargo"])
         .env_remove("CARGO_ENCODED_RUSTFLAGS")
         .env_remove("RUSTFLAGS");
     cmd

@@ -2,7 +2,7 @@
 
 2026-12-26 更新。**映像合成は libplacebo に統一し、提供方法は Scene JSON 出力と FFmpeg ネイティブフィルターの2つに絞る。** 最初の配布物は Scene JSON を生成するコンパイラ。次に同じコンパイラを FFmpeg の `layout` フィルターから呼び出す。
 
-工程0〜7を Windows 向けの初版として実装・検証した。[使い方とビルド](README.md)、[検証結果と測定値](research/RESULTS.md)、[安全性と残る課題](SECURITY.md) を参照。FFmpeg 本家への提出は未実施。ABI は開発中とし、互換性の維持より入力検証と失敗時の安全性を優先する。
+工程0〜7を Windows 向けの初版として実装・検証した。[使い方とビルド](README.md)、[安全性と残る課題](SECURITY.md) を参照。FFmpeg 本家への提出は未実施。ABI は開発中とし、互換性の維持より入力検証と失敗時の安全性を優先する。
 
 ## 1. 提供する機能
 
@@ -14,7 +14,7 @@
 | シーンの受け渡し | ファイルに保存し、検査・再利用できる | メモリ上で同じ JSON を渡す。中間ファイル不要 |
 | 主な用途 | テンプレートの事前生成、バッチ処理、配布 | 既存グラフへの直接挿入、上流処理に応じた配置 |
 
-標準 FFmpeg フィルターグラフの生成と通常の `libplacebo` 向け座標式の生成は開発対象から外す。CPU 合成の代替実装も設けない。非対応環境では必要なフィルターとビルド条件を案内する。既存の [grid.ffgraph](research/grid.ffgraph) と [resize.ffgraph](research/resize.ffgraph) は比較資料として保存する。
+標準 FFmpeg フィルターグラフの生成と通常の `libplacebo` 向け座標式の生成は開発対象から外す。CPU 合成の代替実装も設けない。非対応環境では必要なフィルターとビルド条件を案内する。既存の [grid.ffgraph](tests/fixtures/grid.ffgraph) と [resize.ffgraph](tests/fixtures/resize.ffgraph) は比較資料として保存する。
 
 ### 利用例
 
@@ -53,7 +53,7 @@ libplacebo Scene JSON
 
 ### 最初のテストシーン
 
-工程0で [手書きの scene.json](research/scene.json) を実機で読み込み、下記の配置を確認した。工程1〜2では検証用の構造化入力から同じ [libplacebo Scene JSON](https://libplacebo.org/json/) を生成する。
+工程0で [手書きの scene.json](tests/fixtures/scene.json) を実機で読み込み、下記の配置を確認した。工程1〜2では検証用の構造化入力から同じ [libplacebo Scene JSON](https://libplacebo.org/json/) を生成する。
 
 | 条件 | 値 |
 |---|---|
@@ -82,7 +82,7 @@ libplacebo Scene JSON
 - **入力の対応**　文書の入力宣言順を `inputs[]` と FFmpeg のパッド順に固定する。上の例では `[slide][cam]` の順。ラベル名は FFmpeg 側で解決し、JSON に書き込まない。重なり順は `z_index` で表す。初期は1入力1要素とし、重複や未定義の参照を拒否する。シーン生成後の入力数変更は扱わない。
 - **枠と映像の分離**　[Taffy](https://docs.rs/taffy/latest/taffy/) が枠を計算し、libplacebo が入力ごとの `fit` を処理する。固定枠では最小サイズをゼロ、既定を stretch とする。固有寸法に依存する場合は crop 等の後の幅・高さ・SAR を使う。不明なら要素を示して停止し、元ファイルの寸法で代用しない。
 - **座標**　ネストした要素は親の座標を累積してキャンバス基準にする。[Taffy の既定丸め](https://docs.rs/taffy/latest/taffy/tree/struct.TaffyTree.html#method.disable_rounding) を無効化し、必要な丸めは共有境界に一度だけ適用する。端点を幅・高さで正規化する。初期はゼロ面積、範囲外、未対応のクリッピングを診断する。
-- **時刻**　出力 PTS を基準にし、fps と時刻を有理数で保持する。`start_pts`・`stop_pts` は出力時刻、`seek_pts` は素材時刻。連続補間では [easing](https://libplacebo.org/json/#animations) を明示する。省略時は値が保持される。異なる長さ、遅延開始、間隔が変わる入力 PTS の実測範囲は[検証記録](research/RESULTS.md)に示す。
+- **時刻**　出力 PTS を基準にし、fps と時刻を有理数で保持する。`start_pts`・`stop_pts` は出力時刻、`seek_pts` は素材時刻。連続補間では [easing](https://libplacebo.org/json/#animations) を明示する。省略時は値が保持される。
 - **診断**　解釈できない CSS、未対応のアニメーション、必須メタデータ不足は要素名と位置を付けて報告する。失敗時に壊れた JSON を残さない。入力サイズ、要素数、階層の深さ、キーフレーム数を制限する。初期の HTML ではスクリプト実行と外部リソース取得を許可しない。
 
 ## 3. ネイティブフィルターの実装方針
@@ -130,9 +130,9 @@ FFmpeg 側は [configure](https://github.com/FFmpeg/FFmpeg/blob/5545e6cd2054927c
 
 ```powershell
 $ff = "$env:LOCALAPPDATA\liblayout\tools\ffmpeg-2026-12-24-git-2e805fa820-full_build\bin\ffmpeg.exe"
-& $ff -v error -f lavfi -i color=red:s=480x360:r=25:d=1 -f lavfi -i color=blue:s=360x640:r=25:d=1 -filter_complex "[0:v][1:v]libplacebo_scene=w=960:h=540:fps=25:/scene=research/scene.json[v]" -map "[v]" -fps_mode passthrough -enc_time_base filter -f framecrc -
+& $ff -v error -f lavfi -i color=red:s=480x360:r=25:d=1 -f lavfi -i color=blue:s=360x640:r=25:d=1 -filter_complex "[0:v][1:v]libplacebo_scene=w=960:h=540:fps=25:/scene=tests/fixtures/scene.json[v]" -map "[v]" -fps_mode passthrough -enc_time_base filter -f framecrc -
 $env:LAYOUT_FFMPEG = $ff
 cargo test --locked --test probes scene_crosshairs -- --ignored --nocapture
 ```
 
-白い十字の目盛りでも配置を検査した。前・中・後を別グラフに分割すると等長入力で24枚、カメラが0.6秒の場合は14枚に減った。原因は未確定のため、初期は単一の `-filter_complex` にまとめる。詳細は [検証記録](research/README.md) を参照。
+白い十字の目盛りでも配置を検査した。前・中・後を別グラフに分割すると等長入力で24枚、カメラが0.6秒の場合は14枚に減った。原因は未確定のため、初期は単一の `-filter_complex` にまとめる。

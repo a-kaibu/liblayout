@@ -269,7 +269,7 @@ fn edge(raw: &[u8], frame: usize) -> usize {
 #[ignore = "requires three FFmpeg builds and Vulkan"]
 fn reference_pts_sar_and_audio() {
     let r = Rig::new();
-    let reference = include_bytes!("../research/scene.json");
+    let reference = include_bytes!("fixtures/scene.json");
     fs::write(r.dir.path().join("ref.json"), reference).unwrap();
     assert_eq!(
         r.compile(GRID, "25", &[]),

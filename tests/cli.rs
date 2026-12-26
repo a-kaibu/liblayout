@@ -30,7 +30,7 @@ fn stdin_to_stdout_keeps_diagnostics_separate() {
     let dir = tempfile::tempdir().unwrap();
     let result = compile(dir.path(), include_str!("../examples/grid.html"), &[]);
     assert!(result.status.success(), "{:?}", result.stderr);
-    let expected: Value = serde_json::from_str(include_str!("../research/scene.json")).unwrap();
+    let expected: Value = serde_json::from_str(include_str!("fixtures/scene.json")).unwrap();
     assert_eq!(
         serde_json::from_slice::<Value>(&result.stdout).unwrap(),
         expected

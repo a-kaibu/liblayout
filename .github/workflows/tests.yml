@@ -1,28 +1,57 @@
 name: Rust and FFmpeg tests
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DEBIAN_FRONTEND: noninteractive
 
 jobs:
   linux:
     name: Rust tests and sanitizers (Linux)
     runs-on: ubuntu-24.04
+    container: &rust-image rust:trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f
     timeout-minutes: 45
+    env:
+      LAYOUT_NIGHTLY: nightly-2026-12-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install fonts and libFuzzer
+      - &dependencies
+        name: Install Clang, libFuzzer and fonts
+        timeout-minutes: 6
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core fonts-noto-cjk clang libclang-rt-dev
+          cat > /etc/apt/apt.conf.d/80-layout <<'EOF'
+          Acquire::Retries "3";
+          Acquire::http::Timeout "30";
+          Acquire::https::Timeout "30";
+          APT::Update::Error-Mode "any";
+          EOF
+          apt-get update -qq
+          apt-get install -y --no-install-recommends \
+            clang libclang-rt-dev pkg-config libfontconfig-dev fontconfig fonts-dejavu-core fonts-noto-cjk
+          pkg-config --modversion fontconfig
       - name: Prepare Rust
+        timeout-minutes: 8
         run: |
-          rustup toolchain install stable --profile minimal --component clippy,rustfmt
-          rustup default stable
-          rustup toolchain install nightly --profile minimal --component miri,rust-src
+          rustup toolchain install 1.101.0 --profile minimal --component clippy,rustfmt
+          rustup default 1.101.0
+          rustup toolchain install "$LAYOUT_NIGHTLY" --profile minimal --component miri,rust-src
       - name: Debug, release and AddressSanitizer
         run: cargo layout-check --sanitize
       - name: Miri
@@ -37,22 +66,22 @@ jobs:
   native-linux:
     name: FFmpeg ASan and Vulkan (Linux)
     runs-on: ubuntu-24.04
-    container: rust:trixie
+    container: *rust-image
     timeout-minutes: 45
     env:
-      DEBIAN_FRONTEND: noninteractive
       LAYOUT_VULKAN_DEVICE: '0'
       JOBS: '4'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install Clang, fonts and Mesa Lavapipe
+      - *dependencies
+      - name: Install FFmpeg dependencies and Mesa Lavapipe
+        timeout-minutes: 6
         run: |
-          apt-get update -qq
-          apt-get install -y --no-install-recommends clang libclang-rt-dev fonts-noto-cjk fonts-dejavu-core fontconfig mesa-vulkan-drivers patch pkg-config zlib1g-dev
+          apt-get install -y --no-install-recommends mesa-vulkan-drivers patch zlib1g-dev
           # Trixie's libplacebo predates the compositor API required by FFmpeg.
-          echo "deb http://deb.debian.org/debian sid main" > /etc/apt/sources.list.d/layout.list
+          echo "deb https://deb.debian.org/debian sid main" > /etc/apt/sources.list.d/layout.list
           apt-get update -qq
           apt-get install -y --no-install-recommends libplacebo-dev libvulkan-dev
           pkg-config --modversion libplacebo

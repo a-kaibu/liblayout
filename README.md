@@ -1,139 +1,194 @@
 # liblayout
 
-FFmpeg の映像入力を Grid や Flex で配置し、出力 PTS に合わせて動かす。HTML/CSS の限定構文と構造化 JSON を同じ Rust コンパイラで処理する。配置計算は Taffy、文字組みは Parley、グリフ描画は Swash、映像合成は libplacebo が担当する。
+[![Linux CI](https://github.com/yashikota/liblayout/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/yashikota/liblayout/actions/workflows/tests.yml)
 
-| 使い方 | 必要なもの | 選ぶ目安 |
-|---|---|---|
-| `layout compile` → `libplacebo_scene` | CLI と対応する FFmpeg | JSON を検査・配布して複数回使う |
-| `layout` フィルター | 専用ビルドと liblayout DLL | crop 後の寸法や SAR を自動で使う。文字を含めて単一グラフで処理する |
+Arrange FFmpeg video streams with CSS Grid or Flexbox and animate them on the output timeline. Write a small HTML/CSS document or structured JSON. The same Rust compiler powers two workflows.
 
-どちらも合成時に Vulkan が必要。コンパイルだけなら GPU は不要。通常の FFmpeg に DLL を置くだけでは `layout` は登録されない。専用ビルドはネットワーク無効、コーデックやフィルターを限定したローカル検証版。既存の FFmpeg と PATH は変更しない。
+| Workflow | Requirements | When to use it |
+| --- | --- | --- |
+| `layout compile` → `libplacebo_scene` | CLI and an FFmpeg build with `libplacebo_scene` | Inspect, share, or reuse a compiled scene. |
+| Native `layout` filter | Patched FFmpeg and the liblayout shared library | Read dimensions and sample aspect ratios from upstream filters and render text in the same graph. |
 
-## まず試す
+Compilation runs on the CPU. Compositing requires Vulkan, either on a GPU or through a software implementation such as Mesa Lavapipe. The native filter is experimental and requires a custom FFmpeg build.
 
-プロジェクトルートの PowerShell で実行する。検証用バイナリは `dist/bin` にある。`dist` がない場合は下のビルド手順を参照。
+## Quick start
 
-```powershell
-$native = ".\dist\bin\ffmpeg.exe"
-$layout = ".\dist\bin\layout.exe"
-& $native -hide_banner -filters | Select-String ' layout |libplacebo_scene'
-& $native -f lavfi -i testsrc2=s=480x360:r=25:d=3 -f lavfi -i testsrc2=s=360x640:r=25:d=3 -filter_complex "[0:v][1:v]layout=w=960:h=540:fps=25:/scene=examples/title.html[v]" -map "[v]" -c:v libx264 -pix_fmt yuv420p title.mp4
+From the repository root, build the CLI with stable Rust. You can compile a scene without installing FFmpeg.
+
+```sh
+cargo build --locked --release
+./target/release/layout compile examples/resize.html --size 960x540 --fps 25 -o resize.json
 ```
 
-[日本語タイトル](examples/title.html) が400 ms で現れる。`/scene=` の先頭のスラッシュは FFmpeg にファイルの内容を読み込ませる指定。`w`、`h` は整数、`fps` は整数または `30000/1001` のような分数で指定する。
+[This example](examples/resize.html) starts with a 2:1 split and moves the boundary from x = 640 to x = 480 over 400 ms.
 
-### 既存ビルドを使う
-
-`ffmpeg -hide_banner -filters` で `libplacebo_scene` の有無を確認する。検証した Gyan 版と取得時のハッシュは [実機検証記録](research/README.md) にある。この環境の PATH 上の FFmpeg 8.1.1 では利用できない。
-
-```powershell
-$ff = "$env:LOCALAPPDATA\liblayout\tools\ffmpeg-2026-12-24-git-2e805fa820-full_build\bin\ffmpeg.exe"
-& $layout compile examples/resize.html --size 960x540 --fps 25 -o resize.json
-& $ff -f lavfi -i color=red:s=480x360:r=25:d=1 -f lavfi -i color=blue:s=360x640:r=25:d=1 -filter_complex "[0:v][1:v]libplacebo_scene=w=960:h=540:fps=25:/scene=resize.json[v]" -map "[v]" -c:v libx264 -pix_fmt yuv420p resize.mp4
+```html
+<style>
+  main { display: grid; grid-template-rows: 1fr; animation: resize 400ms linear; }
+  @keyframes resize {
+    from { grid-template-columns: 2fr 1fr; }
+    to { grid-template-columns: 1fr 1fr; }
+  }
+  video { object-fit: cover; }
+</style>
+<main>
+  <video input="left" />
+  <video input="right" />
+</main>
 ```
 
-[列幅のアニメーション](examples/resize.html) では赤と青の境界が 640 → 560 → 480 px と移動する。CLI とフィルターの出力寸法、fps、入力順を合わせる。CLI は診断を標準エラーに書く。文字がない場合は `-o` を省くと標準出力に Scene JSON が出る。
+Check for `libplacebo_scene` in `ffmpeg -hide_banner -filters`. If available, render the scene with two generated inputs.
 
-### 実素材と音声を使う
-
-```powershell
-& $native -i slides.mp4 -i camera.mp4 -filter_complex "[0:v]crop=480:360[a];[1:v]hflip[b];[a][b]layout=w=960:h=540:fps=25:/scene=examples/grid.html[c];[c]scale=480:270[out]" -map "[out]" -map "0:a?" -c:v libx264 -c:a aac output.mp4
+```sh
+ffmpeg -f lavfi -i color=red:s=480x360:r=25:d=1 \
+  -f lavfi -i color=blue:s=360x640:r=25:d=1 \
+  -filter_complex "[0:v][1:v]libplacebo_scene=w=960:h=540:fps=25:/scene=resize.json[v]" \
+  -map "[v]" -c:v libx264 -pix_fmt yuv420p resize.mp4
 ```
 
-入力の宣言順が映像パッド順になる。`input="slide"` は文書内の識別子。FFmpeg のラベルとの対応はグラフを組む人が決める。`aspect-ratio:auto` は上流の実効寸法を参照する。CLI では `--input slide=480x360@4/3` のように同じ処理後の値を渡す。音声は個別にマップする。
+The slash in `/scene=` tells FFmpeg to read the file contents. Match the canvas size, frame rate, and input order used by the compiler. Fractional rates such as `30000/1001` work too. For scenes without text, omit `-o` to write JSON to stdout. Diagnostics go to stderr.
 
-### 文字付き JSON を渡す
+### Use the native filter
 
-```powershell
-& $layout compile examples/title.html --size 960x540 --fps 25 -o title.json
-& $ff -f lavfi -i color=red:s=480x360:r=25:d=1 -f lavfi -i color=blue:s=360x640:r=25:d=1 -loop 1 -framerate 25 -t 1 -i title.text0.png -filter_complex "[0:v][1:v][2:v]libplacebo_scene=w=960:h=540:fps=25:/scene=title.json[v]" -map "[v]" -c:v libx264 -pix_fmt yuv420p labels.mp4
+[Build the patched FFmpeg](#build-the-native-filter) and run the following commands with that binary. This example crops the slides, flips the camera, lays out both streams, scales the result, and keeps optional audio from the first input.
+
+```sh
+ffmpeg -i slides.mp4 -i camera.mp4 \
+  -filter_complex "[0:v]crop=480:360[a];[1:v]hflip[b];[a][b]layout=w=960:h=540:fps=25:/scene=examples/grid.html[c];[c]scale=480:270[out]" \
+  -map "[out]" -map "0:a?" -c:v libx264 -c:a aac output.mp4
 ```
 
-文字は透過 PNG を映像の後に宣言順で追加する。JSON と一緒に配布し、ループ画像は必ず `-t` 等で終端を指定する。PNG は上書きしないため、再生成時には別の出力名を選ぶ。ネイティブ版は文字を初回にアップロードし、実映像の終了に合わせて出力を止める。文字の形と行送りはインストール済みフォントに依存する。
+Each `video` element consumes one input pad in document order. Its `input` attribute names the stream inside the document. For `aspect-ratio: auto` the filter reads the upstream dimensions and sample aspect ratio (SAR). With the CLI, supply the equivalent post-filter values using `--input slide=480x360@4/3`.
 
-### 表示中に配置を変える
+### Add a title
 
-```powershell
-"0.4 layout@stage order 1|0;`n0.8 layout@stage order 0|1;" | Set-Content -Encoding ascii order.txt
-& $native -f lavfi -i color=red:s=480x360:r=25:d=2 -f lavfi -i color=blue:s=360x640:r=25:d=2 -filter_complex "[0:v][1:v]layout@stage=w=960:h=540:fps=25:/scene=examples/resize.html,sendcmd=f=order.txt[v]" -map "[v]" -c:v libx264 order.mp4
+The [title example](examples/title.html) slides Japanese text into place over 400 ms. Install a font that covers the characters, such as Noto Sans CJK. Font selection affects glyphs and line breaks.
+
+```sh
+ffmpeg -f lavfi -i testsrc2=s=480x360:r=25:d=3 \
+  -f lavfi -i testsrc2=s=360x640:r=25:d=3 \
+  -filter_complex "[0:v][1:v]layout=w=960:h=540:fps=25:/scene=examples/title.html[v]" \
+  -map "[v]" -c:v libx264 -pix_fmt yuv420p title.mp4
 ```
 
-`order` は各映像入力に割り当てる枠番号を0始まりで指定する。全番号を1回ずつ含める。入力の時刻、fit、重なり順、文字はそのまま。後段の `sendcmd` が発行した変更は次の合成から有効。動的なパッド追加や任意の文書の再読み込みには対応していない。
+The native filter uploads text once and stops with the video streams. The CLI writes one transparent PNG per text layer alongside the JSON. Append these images after the video inputs in document order and bound each loop with `-t`. Choose a fresh output name when recompiling because the CLI refuses to overwrite PNGs.
 
-## 文書の書き方
+```sh
+./target/release/layout compile examples/title.html --size 960x540 --fps 25 -o title.json
+ffmpeg -f lavfi -i color=red:s=480x360:r=25:d=1 \
+  -f lavfi -i color=blue:s=360x640:r=25:d=1 \
+  -loop 1 -framerate 25 -t 1 -i title.text0.png \
+  -filter_complex "[0:v][1:v][2:v]libplacebo_scene=w=960:h=540:fps=25:/scene=title.json[v]" \
+  -map "[v]" -c:v libx264 -pix_fmt yuv420p labels.mp4
+```
 
-- [Grid](examples/grid.html)、[同等の構造化 JSON](examples/grid.json)、[Flex](examples/flex.html)、[キーフレーム](examples/resize.html)、[文字](examples/title.html) を参照。構造化 JSON はコンパイラの入力形式で、出力の Scene JSON とはスキーマが異なる。
-- UTF-8、整形式の XML 断片。`style` とルート要素1つ。`main`、`section`、`div` に `video` や `h1`、`h2`、`p`、`span`、`text` を入れる。映像には一意の `input` 属性を付ける。タグは閉じる。スクリプト、外部メディア取得、任意の HTML には対応しない。
-- セレクターは単一のタグ、`.class`、`#id`、`*`、そのカンマ区切り。インライン指定と `@media (orientation: portrait)` / `landscape` に対応。正方形は portrait。親からの文字スタイル継承はない。ブラウザと完全な互換性はない。
-- `display:grid` / `flex` / `block`、行列、整数 repeat、gap、padding、margin、配置、寸法、`aspect-ratio`、`object-fit`、`z-index`、`opacity`、translate を扱う。`flex` の省略形は数値一つ。文字は `font-family`、`font-size`、`color`。詳細は [プロパティ実装](src/style.rs)。キャンバス外、面積ゼロ、アニメーション中の文字枠のサイズ変更はエラー。
-- `animation: 名前 400ms ease-out`。0〜100% の整数キーフレーム、先頭・末尾必須。複数要素では時間、イージング、キー位置をそろえる。各キーで配置を計算して矩形の端点を補間する。静的な配置計算は1回。文字画像は1層1枚。`start` と `stop` は出力時刻、映像の `seek` は素材内時刻。秒、ms、フレーム番号（例 `12f`）、分数を指定できる。入力ごとの PTS が0から始まる単一グラフを推奨する。
+### Swap inputs during playback
 
-## ビルドと検証
+```sh
+printf '%s\n' '0.4 layout@stage order 1|0;' '0.8 layout@stage order 0|1;' > order.txt
+ffmpeg -f lavfi -i color=red:s=480x360:r=25:d=2 \
+  -f lavfi -i color=blue:s=360x640:r=25:d=2 \
+  -filter_complex "[0:v][1:v]layout@stage=w=960:h=540:fps=25:/scene=examples/resize.html,sendcmd=f=order.txt[v]" \
+  -map "[v]" -c:v libx264 order.mp4
+```
 
-Windows x64、Visual Studio C++ Build Tools、Rust MSVC（実測 1.101）、システムの日本語フォントを使用。CLI と DLL は PowerShell で `cargo build --release --locked`。ネイティブ版は続けて MSYS2 UCRT64 のプロジェクトルートで実行する。
+`order` maps each video input to a zero-based slot. Include every slot exactly once. The downstream `sendcmd` takes effect on the next composition, preserving timing, fit, stacking order, and text. The filter cannot add pads or reload documents at runtime.
 
-```bash
+## Scene format
+
+See the [Grid](examples/grid.html), [structured JSON](examples/grid.json), [Flexbox](examples/flex.html), [animation](examples/resize.html), and [text](examples/title.html) examples. Input JSON and compiled libplacebo scene JSON have different schemas.
+
+- **Markup** — Use UTF-8, a `style` block, and one root element. Close every tag. Containers are `main`, `section`, and `div`. Children can include `video`, `h1`, `h2`, `p`, `span`, and `text`. Give each video a unique `input` name. The parser expects well-formed XML fragments and does not run scripts or fetch external media.
+- **Selectors** — Use a tag, `.class`, `#id`, `*`, comma-separated lists, or inline styles. Orientation queries support `portrait` and `landscape`. Square canvases count as portrait. Text styles do not inherit.
+- **Layout** — Grid, flex, block, integer `repeat`, gaps, spacing, alignment, sizing, `aspect-ratio`, `object-fit`, `z-index`, opacity, and translation are supported. The `flex` shorthand accepts one number. Text accepts `font-family`, `font-size`, and `color`. See the [property parser](src/style.rs) for details. Rectangles must have positive area and stay inside the canvas. Text boxes cannot resize during animation.
+- **Animation** — Use `animation: arrive 400ms ease-out` with integer percentage keyframes including both endpoints. Animated elements share duration, easing, and key positions. Taffy resolves each keyframe and the compositor interpolates rectangle edges. Parley lays out text and Swash rasterizes each layer once.
+- **Timing** — `start` and `stop` use output presentation timestamps. Video `seek` uses source time. Times support seconds, milliseconds, frame numbers such as `12f`, and fractions. Use one filter graph with each input starting at PTS zero.
+
+## Build the native filter
+
+[The build script](native/build.sh) checks the SHA-256 of FFmpeg revision `2e805fa820`, applies the [patch](native/ffmpeg.patch), and installs the [filter implementation](native/layout.inc) in the build tree. Registration requires `--enable-liblayout` and `libplacebo_scene` at build time. Copying a shared library into an existing FFmpeg installation cannot register the filter.
+
+These local builds disable networking and include a limited set of codecs and filters. They leave the system FFmpeg installation untouched.
+
+### Linux x86-64
+
+Install a C toolchain, make, patch, curl, tar, pkg-config, NASM, zlib, x264, Vulkan headers and loader, and libplacebo with the compositor API (7.386.0 or later). Check the installed version first.
+
+```sh
+pkg-config --atleast-version=7.386.0 libplacebo
+cargo build --release --locked
+bash native/build.sh
+bash native/build.sh disabled
+export LD_LIBRARY_PATH="$PWD/build/sdk/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PATH="$PWD/build/native:$PATH"
+ffmpeg -hide_banner -filters | grep -E ' layout |libplacebo_scene'
+```
+
+### Windows x64
+
+Use Visual Studio C++ Build Tools and Rust MSVC. Run `cargo build --release --locked` in PowerShell. Then run the following from the repository root in MSYS2 UCRT64.
+
+```sh
 pacman -S --needed make patch diffutils nasm curl tar mingw-w64-ucrt-x86_64-{gcc,pkgconf,libplacebo,vulkan-headers,vulkan-loader,libx264,zlib}
 bash native/build.sh
 bash native/build.sh disabled
 bash native/package.sh
 ```
 
-[ビルドスクリプト](native/build.sh) は FFmpeg `2e805fa820` のアーカイブを SHA-256 で検証し、[パッチ](native/ffmpeg.patch) と [フィルター本体](native/layout.inc) を組み込む。`--enable-liblayout` と `libplacebo_scene` が必要。DLL のみ入れ替えても新規フィルターは増えない。MSYS2 パッケージのバージョンは固定していない。
+Use `.\dist\bin\ffmpeg.exe` and `.\dist\bin\layout.exe` from PowerShell. The examples above use Bash line continuations. In PowerShell, put each command on a single line and remove the trailing backslashes.
 
-### Linux x86_64 での準備
+## Testing
 
-glibc 環境で rustup の既定ツールチェーンを stable にして実行する。Debian 系では次の手順で通常テスト、ASan、Miri、TSan、ファジングを実行できる。FFmpeg と GPU は不要。通常テストのみなら nightly、Clang、libclang-rt-dev は省略できる。
+Run `cargo test --locked` from the repository root. The regular tests cover the compiler, CLI, shared-library C ABI, and state transitions. They need a Japanese font. Seven FFmpeg tests run separately.
+
+[GitHub Actions](.github/workflows/tests.yml) runs on Linux for pull requests, pushes to `main`, and manual dispatches. The Rust job checks formatting, Clippy, debug and release builds, ASan, Miri, TSan, and both fuzz targets. The native job builds and runs FFmpeg under ASan with software Vulkan.
+
+### Rust checks
+
+On x86-64 Linux with glibc and rustup, use the following commands. For regular tests alone, skip Clang, compiler-rt, and nightly.
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y build-essential fontconfig fonts-dejavu-core fonts-noto-cjk clang libclang-rt-dev
+sudo apt-get install -y build-essential pkg-config libfontconfig-dev fontconfig fonts-dejavu-core fonts-noto-cjk clang libclang-rt-dev
 rustup toolchain install stable --profile minimal --component clippy,rustfmt
-rustup toolchain install nightly --profile minimal --component miri,rust-src
+rustup default stable
+export LAYOUT_NIGHTLY=nightly-2026-12-26
+rustup toolchain install "$LAYOUT_NIGHTLY" --profile minimal --component miri,rust-src
 cargo layout-check --sanitize --miri --tsan
-cargo layout-fuzz --asan --runs 10000
+cargo layout-fuzz --runs 1000
+cargo layout-fuzz --asan --runs 10000 --seed 42
 ```
 
-[CI](.github/workflows/tests.yml) は Linux 上で Rust の検査と FFmpeg のビルド・統合テストを実行する。Windows では `cargo layout-check --sanitize --miri` を使う。既存の nightly には `rustup component add --toolchain nightly miri rust-src` で追加できる。Windows の ASan には Visual Studio Installer の C++ AddressSanitizer と Rust nightly が必要。ファジングには C++ の libFuzzer も追加する。
+Unset `LAYOUT_NIGHTLY` to use the default `nightly` channel. On Windows, install C++ AddressSanitizer and libFuzzer through Visual Studio Installer and use `cargo layout-check --sanitize --miri`. TSan runs on Linux only.
 
-### テスト
+| Command | Coverage |
+| --- | --- |
+| `cargo layout-check` | Formatting, Clippy with warnings denied, debug and release tests |
+| `cargo layout-sanitize` | Rust tests under ASan, including leak detection on Linux |
+| `cargo layout-miri` | Strict provenance checks for FFI, concurrency, and [Taffy dimensions](vendor/README.md) |
+| `cargo layout-tsan` | Threaded tests with the standard library rebuilt under TSan |
+| `cargo layout-fuzz --runs 25000` | Document parsing and input reordering |
+| `cargo layout-native` | Build instrumented and control FFmpeg binaries and run all seven video tests |
+| `cargo gpu-test` | Four native integration tests using existing builds |
+| `cargo reference-test` | Three reference graph and pixel comparisons |
+| `cargo layout-check --gpu --audit` | Regular checks, video tests, and RustSec audit with `cargo-audit` installed |
+| `cargo layout-bench` | Compare two, four, and nine inputs and sample peak memory |
 
-テストは Rust と Cargo で実行する。リポジトリのルートで `cargo test --locked` を実行すれば、GPU や FFmpeg がない環境でも通常テスト、CLI、共有ライブラリ（DLL / .so）の C ABI、PBT、DST を確認できる。文字のテストには日本語フォントが必要。この PC では `.\dist\bin\layout-check.exe` でローカルの Rust を使って一括検証できる。
+[Property tests](tests/properties.rs) cover grid bounds, HTML/JSON equivalence, rational time, and equivalent SARs. Set `PROPTEST_CASES` and `PROPTEST_RNG_SEED` to control the run. Keep minimized failures in the [regression file](tests/properties.regressions).
 
-| コマンド | 内容 |
-|---|---|
-| `cargo test --locked` | 通常30件。外部の映像環境が必要な7件は既定で除外 |
-| `cargo layout-check` | fmt、Clippy、デバッグとリリースの通常テスト |
-| `cargo layout-sanitize` | [ASan](SECURITY.md#サニタイザー) 付きで通常30件を再実行。Linux はリークも検査 |
-| `cargo layout-check --sanitize` | fmt、Clippy、デバッグ、リリース、ASan の一括実行 |
-| `cargo layout-miri` | FFI、並行処理、[Taffy の寸法表現](vendor/README.md) を含む6件を Miri の厳格モードで検査（Windows / Linux） |
-| `cargo layout-tsan` | 標準ライブラリも含めて ThreadSanitizer で再ビルドし、実スレッドのテストを実行（Linux） |
-| `cargo layout-native` | FFmpeg の C 側を ASan で計装してビルドし、機能無効版も使って統合4件・参照3件を実行 |
-| `cargo gpu-test` | FFmpeg 統合テスト4件。直近の共有ライブラリを一時ディレクトリに置いて実行 |
-| `cargo reference-test` | 手書きグラフと画素の参照テスト3件 |
-| `cargo layout-check --gpu --audit` | 通常チェック、FFmpeg 関連7件と RustSec 監査。監査には `cargo install cargo-audit --locked` が必要 |
-| `cargo layout-fuzz --runs 25000` | [文書と配置変更のファジング](SECURITY.md#ファジング)。通常テストとは独立 |
-| `cargo layout-fuzz --asan --runs 10000` | 文書、配置変更を ASan 付きで各1万回 |
-| `cargo layout-bench` | [計測](tools/bench.rs)。2・4・9入力で比較。Windows はピーク working set、Linux は /proc の VmHWM を10 ms 間隔で観測 |
+[Deterministic simulation tests](src/ffi/simulation.rs) interleave three documents on a virtual clock and check all handles after each event. Set `LAYOUT_DST_SEED` to the reported integer and rerun `cargo test --locked --lib ffi::simulation` to reproduce a failure. The `concurrent_clients` test also exercises independent handles on four real threads. GPU synchronization is outside its scope.
 
-- [PBT](tests/properties.rs) は proptest で Grid の境界、HTML と JSON の一致、有理数時刻、等価な SAR を検査する。試行数は `PROPTEST_CASES`、乱数シードは `PROPTEST_RNG_SEED` で設定する。縮小されたケースのシードは [回帰用ファイル](tests/properties.regressions) に残る。
-- [DST](src/ffi/simulation.rs) は3つの独立した文書を仮想時計上で交互に操作する。既定の32シードで各90イベントを実行し、各操作後に全ハンドルの状態を照合する。失敗時は表示された整数を環境変数 `LAYOUT_DST_SEED` に指定し、`cargo test --locked --lib ffi::simulation` で再現する。別の `concurrent_clients` テストでは4スレッドが各16回、独立したハンドルで生成・コンパイル・失敗・復旧・破棄を繰り返す。GPU の同期は検証範囲外。
-- `LAYOUT_FFMPEG` は `libplacebo_scene` 対応版（Windows では Gyan 版）、`LAYOUT_NATIVE` は専用版、`LAYOUT_DISABLED` は機能無効版、`LAYOUT_REFERENCE` は比較用 FFmpeg の実行ファイルを指定する。無効版の依存 DLL の場所は `LAYOUT_UCRT_BIN`。この PC では既定値で動作する。新規ビルドの場合は `LAYOUT_DISABLED` を `build/disabled/ffmpeg.exe` に設定する。ネイティブ C コード変更後は先に FFmpeg を再ビルドする。
+### Native integration tests
 
-#### ネイティブフィルターと AddressSanitizer
-
-[専用ランナー](tools/native.rs) は `cargo layout-native` で起動する。FFmpeg のソースを SHA-256 で照合し、`build/asan` に Clang ASan 付きの `layout` 有効版、`build/control` に無効版を作成する。後者は既存フィルターの比較にも使う。どちらもテスト用の最小構成で、配布用の `dist` を使わない。
-
-Clang と compiler-rt、Vulkan、libplacebo（compositor API 付き 7.386.0 以上）、zlib、make、patch、pkg-config、curl、tar と日本語フォントが必要。Linux では物理 GPU または Mesa Lavapipe を利用できる。[CI 設定](.github/workflows/tests.yml) に Linux の依存パッケージを記載している。
+The [native runner](tools/native.rs) builds an instrumented filter in `build/asan` and a control binary in `build/control`. It requires Clang, compiler-rt, Vulkan, libplacebo, zlib, make, patch, pkg-config, curl, tar, and a Japanese font. On Linux with Lavapipe, run the following.
 
 ```sh
-# Linux + Lavapipe
 export LAYOUT_VULKAN_DEVICE=0
 export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
 cargo layout-native
 ```
 
-Windows でローカル実行する場合は MSYS2 **CLANG64** のシェルで Rust MSVC の Cargo を PATH に含めて実行する。通常配布用の UCRT64 とはコンパイラと ASan ランタイムが異なる。
+For a physical GPU, omit both environment variables. Set `JOBS` to limit build parallelism. For local Windows testing, use MSYS2 CLANG64 with Rust MSVC Cargo on `PATH`.
 
 ```sh
 export LAYOUT_BASH="$(cygpath -am /usr/bin/bash.exe)"
@@ -142,26 +197,8 @@ export LAYOUT_VULKAN_DEVICE=0
 cargo layout-native
 ```
 
-実機 GPU を自動選択する場合は `VK_DRIVER_FILES` と `LAYOUT_VULKAN_DEVICE` を省略する。並列ビルド数は `JOBS` で指定できる。
+To test existing builds separately, set `LAYOUT_NATIVE` to the patched executable, `LAYOUT_DISABLED` to the build without the filter, `LAYOUT_FFMPEG` to a build with `libplacebo_scene`, and `LAYOUT_REFERENCE` to a build with `scale=...:reset_sar=1`, `xstack`, and `libplacebo`. On Windows, `LAYOUT_UCRT_BIN` locates the control build's DLLs. Rebuild FFmpeg after editing native code.
 
-#### Linux での FFmpeg 統合テスト（任意）
+## License and distribution
 
-`native/build.sh` で専用版と機能無効版をビルドする。Vulkan ヘッダーとローダー、libplacebo 7.386.0 以上で compositor API を備えた開発パッケージ、x264、zlib、pkg-config、nasm、patch、curl が必要。Debian 13 標準の libplacebo 7.349.0 は条件を満たさない。ビルド前に `pkg-config --modversion libplacebo` で確認する。
-
-```sh
-cargo build --release --locked
-bash native/build.sh
-bash native/build.sh disabled
-export LAYOUT_FFMPEG="$PWD/build/disabled/ffmpeg"
-cargo gpu-test
-cargo reference-test
-LD_LIBRARY_PATH="$PWD/build/sdk/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" cargo layout-bench
-```
-
-上の最小構成は機能無効版を Scene の比較にも使う。独立した比較には `LAYOUT_FFMPEG` に別の `libplacebo_scene` 対応版を指定する。`cargo reference-test` の従来グラフ用には `scale=...:reset_sar=1`、`xstack`、`libplacebo` を使えるフルビルドを PATH 上に用意するか、`LAYOUT_REFERENCE` に指定する。ヘッドレス環境では Mesa の Lavapipe などを用意し、各コマンドの前に `export LAYOUT_VULKAN_DEVICE=0` でデバイス番号を指定できる。通常の自動選択では変数を設定しない。
-
-[安全性と入力制限](SECURITY.md)・[計画と合格条件](PLAN.md)・[測定結果](research/RESULTS.md)
-
-## 配布について
-
-`dist` はローカルテスト用。Python 3 で実行する `native/licenses.py` が Rust 依存の申告ライセンスと同梱通知を、`native/package.sh` が MSYS2 パッケージ情報と取得可能な通知を `dist/licenses` に保存する。専用 FFmpeg は `--enable-gpl --enable-libx264` を含む。liblayout は [MIT](LICENSE)。FFmpeg と各依存のライセンスは個別に確認する。外部配布の前に、各依存の条件と著作権表示、x264 を含む対応ソースの提供方法を確認する。
+liblayout is [MIT licensed](LICENSE). See [input limits and security](SECURITY.md) and the [project plan](PLAN.md). The native build enables GPL components and libx264. The local Windows package collects dependency information in `dist/licenses` with [licenses.py](native/licenses.py) and [package.sh](native/package.sh). Check each dependency's license, notices, and corresponding source requirements before redistribution.

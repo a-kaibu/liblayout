@@ -9,8 +9,8 @@ use std::{
     process::Command,
 };
 
-const GRID: &str = include_str!("../research/grid.ffgraph");
-const RESIZE: &str = include_str!("../research/resize.ffgraph");
+const GRID: &str = include_str!("fixtures/grid.ffgraph");
+const RESIZE: &str = include_str!("fixtures/resize.ffgraph");
 const PRE: &str = "[0:v]crop=480:360[slide];[1:v]hflip[cam]";
 const SCENE: &str = "[slide][cam]libplacebo_scene=w=960:h=540:fps=25:/scene=scene.json[composed]";
 
@@ -89,7 +89,7 @@ fn render(
         cmd.args(["-frames:v", "1", "-pix_fmt", "rgb24"]);
     }
     cmd.args(["-f", if raw { "rawvideo" } else { "framecrc" }, "-"]);
-    process::run(Path::new("research"), &mut cmd, false)
+    process::run(Path::new("tests/fixtures"), &mut cmd, false)
 }
 
 fn timeline(data: &[u8], size: &str) -> Vec<(i64, i64)> {
