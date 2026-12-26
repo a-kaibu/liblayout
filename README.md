@@ -143,6 +143,10 @@ Run `cargo test --locked` from the repository root. The regular tests cover the 
 
 [GitHub Actions](.github/workflows/tests.yml) runs on Linux for pull requests, pushes to `main`, and manual dispatches. The Rust job checks formatting, Clippy, debug and release builds, ASan, Miri, TSan, and both fuzz targets. The native job builds and runs FFmpeg under ASan with software Vulkan.
 
+CI restores Rust dependencies per job and uses ccache for Clang. Only successful pushes to `main` save caches. The native build verifies the FFmpeg source archive on every run, including cache hits.
+
+After changing a workflow's `uses` entries, run [`gh actions-lock`](https://github.com/github/gh-actions-lock) and commit [the generated lockfile](.github/workflows/actions.lock) with the workflow. CI runs `gh actions-lock --verify` to check the pinned commits.
+
 ### Rust checks
 
 On x86-64 Linux with glibc and rustup, use the following commands. For regular tests alone, skip Clang, compiler-rt, and nightly.
