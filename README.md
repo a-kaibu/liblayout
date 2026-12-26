@@ -2,7 +2,18 @@
 
 liblayout lets you use HTML and CSS to arrange and animate video clips and text in FFmpeg.
 
-| 4 clips | 5 clips | Clip 02 in portrait |
+| | Night Shift | Light Atlas | Split Screen |
+| --- | :---: | :---: | :---: |
+| FFmpeg only | ![Night Shift](docs/media/ffmpeg/night-shift.webp) | ![Light Atlas](docs/media/ffmpeg/atlas.webp) | ![Split Screen](docs/media/ffmpeg/lesson.webp) |
+| Filters + JSON | [**641 lines**](docs/night-shift-ffmpeg.md) | [**631 lines**](docs/atlas-ffmpeg.md) | [**133 lines**](docs/lesson-ffmpeg.md) |
+| FFmpeg + liblayout | ![Night Shift](docs/media/orbit/night-shift.webp) | ![Light Atlas](docs/media/atlas.webp) | ![Split Screen](docs/media/lesson.webp) |
+| HTML + CSS | [**160 lines**](docs/night-shift-liblayout.md) | [**295 lines**](docs/media/atlas.html) | [**43 lines**](docs/media/lesson.html) |
+
+## Automatic layout
+
+The same CSS automatically rearranges clips when you add a video or switch one to portrait.
+
+| 4 clips | 5 clips | 5 clips, one in portrait |
 | :---: | :---: | :---: |
 | ![Two clips per row](docs/media/orbit/wall-0.webp) | ![Clip 05 joins the bottom row](docs/media/orbit/wall-1.webp) | ![Clip 03 moves up next to 02](docs/media/orbit/wall-2.webp) |
 
@@ -10,15 +21,6 @@ liblayout lets you use HTML and CSS to arrange and animate video clips and text 
 main { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px; }
 video { height: 248px; aspect-ratio: auto; flex-grow: 1; object-fit: cover; }
 ```
-
-## Lines of scene code
-
-| | Night Shift | Light Atlas | Split Screen |
-| --- | :---: | :---: | :---: |
-| FFmpeg only | ![Night Shift](docs/media/ffmpeg/night-shift.webp) | ![Light Atlas](docs/media/ffmpeg/atlas.webp) | ![Split Screen](docs/media/ffmpeg/lesson.webp) |
-| Filters + JSON | [**641 lines**](docs/night-shift-ffmpeg.md) | [**631 lines**](docs/atlas-ffmpeg.md) | [**133 lines**](docs/lesson-ffmpeg.md) |
-| FFmpeg + liblayout | ![Night Shift](docs/media/orbit/night-shift.webp) | ![Light Atlas](docs/media/atlas.webp) | ![Split Screen](docs/media/lesson.webp) |
-| HTML + CSS | [**160 lines**](docs/night-shift-liblayout.md) | [**295 lines**](docs/media/atlas.html) | [**43 lines**](docs/media/lesson.html) |
 
 ## Quick start
 
