@@ -983,6 +983,7 @@ dependencies = [
 [[package]]
 name = "taffy"
 version = "0.17.0"
+source = "git+https://github.com/yashikota/taffy?rev=370b0c9d5ae62f074364fcb2b237c3a39f44f65c#370b0c9d5ae62f074364fcb2b237c3a39f44f65c"
 dependencies = [
  "cssparser",
  "rustc-hash",

@@ -23,8 +23,8 @@ png = "0.17"
 roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# Local strict-provenance fix, shared by production, fuzzing and Miri.
-taffy = { path = "vendor/taffy-0.17.0", version = "=0.17.0", features = ["parse"] }
+# fix/compact-length-strict-provenance until the fix ships upstream.
+taffy = { git = "https://github.com/yashikota/taffy", rev = "370b0c9d5ae62f074364fcb2b237c3a39f44f65c", features = ["parse"] }
 tempfile = "3"
 
 [dev-dependencies]

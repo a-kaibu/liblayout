@@ -37,7 +37,7 @@
 `rustup component add --toolchain nightly miri rust-src` で準備する。両方とも [FFI 実装](src/ffi.rs) と [寸法表現の回帰テスト](src/style.rs) を含むライブラリ内の6件を実行する。外部 FFmpeg や動的ロードの検査は含まない。
 
 - `cargo layout-miri` は Windows と Linux で全6件を `-Zmiri-strict-provenance` 付きで実行する。[シミュレーションと並行テスト](src/ffi/simulation.rs) も同じ設定で実行する。Miri の実行量は DST 1シードと2スレッド各1回に絞る。
-- [同梱した Taffy 0.17.0](vendor/README.md) の64ビット版は、数値・タグと実ポインタを区別する。整数で表した寸法には [`without_provenance`](https://doc.rust-lang.org/std/ptr/fn.without_provenance.html) を使い、実ポインタを受け取る `calc()` の経路では元の割り当てとの関連を保つ。
+- [修正版の Taffy 0.17.0（`370b0c9`）](https://github.com/yashikota/taffy/commit/370b0c9d5ae62f074364fcb2b237c3a39f44f65c) の64ビット版は、数値・タグと実ポインタを区別する。整数で表した寸法には [`without_provenance`](https://doc.rust-lang.org/std/ptr/fn.without_provenance.html) を使い、実ポインタを受け取る `calc()` の経路では元の割り当てとの関連を保つ。
 - `cargo layout-tsan` は Linux x86_64 GNU で `-Zsanitizer=thread -Zbuild-std` を使う。実スレッドごとに異なるハンドルを所有し、各操作後に他の文書の状態が混入していないか調べる。同じハンドルの同時操作は ABI の対象外。
 - 一部のコンテナでは TSan の予約領域とランダムなメモリ配置が衝突する。テスト開始前にこの専用の致命的エラーで停止した場合のみ最大32回再起動する。ASLR 設定は変更しない。競合の報告やテスト失敗はその場で失敗扱いにする。
 

@@ -147,6 +147,10 @@ CI restores Rust dependencies per job and uses ccache for Clang. Only successful
 
 After changing a workflow's `uses` entries, run [`gh actions-lock`](https://github.com/github/gh-actions-lock) and commit [the generated lockfile](.github/workflows/actions.lock) with the workflow. CI runs `gh actions-lock --verify` to check the pinned commits.
 
+### Taffy dependency
+
+[Cargo.toml](Cargo.toml) temporarily pins [Taffy `370b0c9`](https://github.com/yashikota/taffy/commit/370b0c9d5ae62f074364fcb2b237c3a39f44f65c) from `yashikota/taffy` for strict pointer provenance in 64-bit `CompactLength`. Cargo fetches this Git dependency on the first build. Run `cargo tree --locked -i taffy` to check the selected revision. Keep the [regression test](src/style.rs) and run `cargo layout-miri` when switching back to an upstream release.
+
 ### Rust checks
 
 On x86-64 Linux with glibc and rustup, use the following commands. For regular tests alone, skip Clang, compiler-rt, and nightly.
@@ -169,7 +173,7 @@ Unset `LAYOUT_NIGHTLY` to use the default `nightly` channel. On Windows, install
 | --- | --- |
 | `cargo layout-check` | Formatting, Clippy with warnings denied, debug and release tests |
 | `cargo layout-sanitize` | Rust tests under ASan, including leak detection on Linux |
-| `cargo layout-miri` | Strict provenance checks for FFI, concurrency, and [Taffy dimensions](vendor/README.md) |
+| `cargo layout-miri` | Strict provenance checks for FFI, concurrency, and [Taffy dimensions](src/style.rs) |
 | `cargo layout-tsan` | Threaded tests with the standard library rebuilt under TSan |
 | `cargo layout-fuzz --runs 25000` | Document parsing and input reordering |
 | `cargo layout-native` | Build instrumented and control FFmpeg binaries and run all seven video tests |
