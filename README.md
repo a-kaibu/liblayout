@@ -16,9 +16,9 @@ video { height: 248px; aspect-ratio: auto; flex-grow: 1; object-fit: cover; }
 | | Night Shift | Light Atlas | Split Screen |
 | --- | :---: | :---: | :---: |
 | FFmpeg only | ![Night Shift](docs/media/ffmpeg/night-shift.webp) | ![Light Atlas](docs/media/ffmpeg/atlas.webp) | ![Split Screen](docs/media/ffmpeg/lesson.webp) |
-| Filters + JSON | **641 lines** | **631 lines** | **133 lines** |
+| Filters + JSON | [**641 lines**](docs/night-shift-ffmpeg.md) | [**631 lines**](docs/atlas-ffmpeg.md) | [**133 lines**](docs/lesson-ffmpeg.md) |
 | FFmpeg + liblayout | ![Night Shift](docs/media/orbit/night-shift.webp) | ![Light Atlas](docs/media/atlas.webp) | ![Split Screen](docs/media/lesson.webp) |
-| HTML + CSS | **160 lines** | **295 lines** | **43 lines** |
+| HTML + CSS | [**160 lines**](docs/night-shift-liblayout.md) | [**295 lines**](docs/media/atlas.html) | [**43 lines**](docs/media/lesson.html) |
 
 ## Quick start
 
